@@ -1,0 +1,30 @@
+<!DOCTYPE html>
+<html lang="zh-Hant">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>CK師｜課堂百寶箱</title>
+<meta name="claude:search" content="課堂百寶箱，老師上課用的工具網站，外觀是一面教室黑板。有抽籤轉盤、分組、排座位、計時器、計分板、點名收件、值日與打掃輪值、考試看板、大字板。可用座號或自己輸入名單，資料只存在使用的裝置。Classroom toolkit, random name picker, seating chart, timer.">
+<link rel="icon" href="icon.svg" type="image/svg+xml">
+<link rel="apple-touch-icon" href="https://ckboy7788.github.io/app-180.png">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=LXGW+WenKai+TC:wght@400;700&family=Noto+Sans+TC:wght@400;500;700;900&display=swap">
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<header>
+  <a class="brand" href="#home">課堂百寶箱</a>
+  <button id="chip" data-a="go" data-v="timer" hidden></button>
+  <span class="sp"></span>
+  <button id="cls" data-a="classdlg" aria-label="班級與名單設定"></button>
+  <button id="snd" data-a="mute"></button>
+  <button id="full" data-a="full">全螢幕</button>
+  <a class="ck-home" href="https://sites.google.com/site/ckboyphy/" target="_top" aria-label="CK師，回總入口" title="回 CK師總入口"><img src="ck-badge.svg" alt="" width="68" height="68"></a>
+</header>
+<main id="m"></main>
+<nav id="tray" aria-label="工具"></nav>
+<dialog id="dlg"></dialog>
+<div id="toast" role="status"></div>
+<script src="app.js"></script>
+</body>
+</html>
