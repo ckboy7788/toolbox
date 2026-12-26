@@ -27,6 +27,7 @@ header button{background:#fff4e0;color:#3a2009;border-color:#5a3416;font-weight:
 #chip{font-weight:700;font-variant-numeric:tabular-nums}#chip.end{background:#c92a2a;color:#fff}
 .ck-home{display:inline-block;flex:none;line-height:0;border-radius:50%}
 .ck-home img{width:68px;height:68px;display:block}
+#upd{flex:none;border:0;border-radius:0;background:var(--y);color:var(--dk);font-weight:700}
 main{flex:1;overflow:auto;padding:clamp(14px,2.2vw,32px) max(16px,2.4vw);background:radial-gradient(ellipse at 30% 20%,#215440,var(--b) 70%)}
 #tray{flex:none;display:flex;gap:4px;overflow-x:auto;padding:6px max(12px,2vw);background:linear-gradient(var(--w),var(--w2));border-top:4px solid var(--w3)}
 #tray button{flex:1 0 auto;background:none;border-color:transparent;color:#2a1505;font-weight:700;white-space:nowrap;padding-inline:12px}

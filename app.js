@@ -88,7 +88,13 @@ async function copy(t) {
 
 /* ---------- 聲音 ---------- */
 let ac;
-function audio() { if (!ac) { const A = window.AudioContext || window.webkitAudioContext; if (A) ac = new A(); } if (ac && ac.state === 'suspended') ac.resume(); }
+function audio() {
+  if (!ac) {
+    try { if (navigator.audioSession) navigator.audioSession.type = 'playback'; } catch { /* iPhone 靜音鍵開著也能響；不支援就算了 */ }
+    const A = window.AudioContext || window.webkitAudioContext; if (A) ac = new A();
+  }
+  if (ac && ac.state !== 'running') ac.resume().catch(() => {});
+}
 function beep(f, t = 0, len = .12, v = .25, type = 'sine') {
   if (S.mute || !ac) return;
   const o = ac.createOscillator(), g = ac.createGain(), s = ac.currentTime + t;
@@ -254,7 +260,8 @@ function spin() {
   const seg = wheelPool(); if (!seg.length) return;
   const cl = S.wheelMode === 'class', w = C().wheel, i = ri(seg.length), a = 360 / seg.length;
   const from = R, stop = -(i + .15 + ri(700) / 1000) * a, to = from + 360 * 4 + (((stop - from) % 360) + 360) % 360;
-  const ms = matchMedia('(prefers-reduced-motion:reduce)').matches ? 300 : 11000 + ri(2000), t0 = performance.now(), tool = cur;
+  /* 轉盤是老師自己按的，手機開了「減少動態效果」也照樣慢慢轉 */
+  const calm = matchMedia('(prefers-reduced-motion:reduce)').matches, ms = 11000 + ri(2000), t0 = performance.now(), tool = cur;
   const peg = a / pegs(seg.length); let last = Math.floor(from / peg), heard = 0; spinning = true; frozen = seg;
   const done = () => {
     spinning = false; R = to % 360; if (cur !== tool) { frozen = null; return; }
@@ -271,7 +278,7 @@ function spin() {
     const s = Math.floor(r / peg);
     if (s !== last && el) {
       last = s;
-      if (t - heard > 55) { heard = t; clack(p); const q = $('.ptr'); if (q.animate && ms > 1000) q.animate([{ rotate: '-16deg' }, { rotate: '0deg' }], { duration: 60 + 120 * p, easing: 'ease-out' }); }
+      if (t - heard > 55) { heard = t; clack(p); const q = $('.ptr'); if (q.animate && !calm) q.animate([{ rotate: '-16deg' }, { rotate: '0deg' }], { duration: 60 + 120 * p, easing: 'ease-out' }); }
     }
     p < 1 && el ? requestAnimationFrame(f) : done();
   };
@@ -357,7 +364,21 @@ const tleft = () => { const t = S.timer; return t.run ? (t.mode === 'down' ? Mat
 const fmt = s => { const h = Math.floor(s / 3600), m = Math.floor(s % 3600 / 60); return `${h ? h + ':' + pad(m) : m}:${pad(s % 60)}`; };
 let wl;
 const awake = async on => { try { if (on) wl = await navigator.wakeLock.request('screen'); else if (wl) { await wl.release(); wl = null; } } catch { /* 不支援就算了 */ } };
+/* 版本檢查：網頁載入 app.js 時帶的版本號，和網站上的 version.txt 比對 */
+const VER = new URL(document.currentScript.src).searchParams.get('v') || '0';
+let newV = '', seen = 0;
+async function checkVer() {
+  if (window.claude || VER === '0' || document.hidden || Date.now() - seen < 3e4) return;
+  seen = Date.now();
+  try {
+    const r = await fetch('version.txt?t=' + seen, { cache: 'no-store' }), v = r.ok ? (await r.text()).trim() : '';
+    newV = /^[\w-]{1,30}$/.test(v) && v !== VER ? v : '';
+  } catch { /* 沒有網路就下次再看 */ }
+}
+/* 轉盤在轉、計時中、看考試看板或正在填資料時不打斷 */
+const busy = () => spinning || S.timer.run || cur === 'exam' || $('#dlg').open || /^(INPUT|TEXTAREA)$/.test(document.activeElement.tagName) || shown.length > 0;
 function tick() {
+  $('#upd').hidden = !newV || busy();
   const t = S.timer, l = tleft(), sec = t.mode === 'down' ? Math.ceil(l) : Math.floor(l), chip = $('#chip');
   if (t.run && t.mode === 'down' && l <= 0) {
     t.run = false; t.left = 0; t.end = true; save(); awake(false); bell();
@@ -412,6 +433,7 @@ function askName(title, val, act, v = '') { D = { v }; dlg(`<form data-a="${act}
 
 /* ---------- 動作 ---------- */
 const A = {
+  update() { save(); const u = new URL(location.href); u.searchParams.set('v', newV); location.replace(u); },
   go: v => { location.hash = v; }, mute() { S.mute = !S.mute; head(); },
   full() { document.fullscreenElement ? document.exitFullscreen() : document.documentElement.requestFullscreen().catch(() => toast('這裡不能全螢幕，請按鍵盤 F11')); },
   undo() { if (spinning) return; if (undoS) { S = load(JSON.parse(undoS)) || S; undoS = null; pick = null; wheelOff(); $('#toast').classList.remove('on'); } },
@@ -525,12 +547,13 @@ function route() {
   const h = location.hash.slice(1); cur = T[h] ? h : 'home'; pick = null; if (!spinning) wheelOff();
   head(); draw(); $('#m').scrollTop = 0; const b = $('#tray .on'); if (b) $('#tray').scrollLeft = b.offsetLeft - innerWidth / 2 + b.offsetWidth / 2;
 }
-document.addEventListener('pointerdown', audio);
+/* iPhone 要等手指放開才准網頁出聲，所以幾種事件都要接，而且要搶在按鈕動作之前 */
+['pointerdown', 'touchend', 'click', 'keydown'].forEach(k => document.addEventListener(k, audio, { capture: true, passive: true }));
 document.addEventListener('click', e => {
   const b = e.target.closest('[data-a]'); if (!b || b.tagName === 'FORM' || b.disabled) return;
   if (S.timer.end && b.id === 'chip') { S.timer.end = false; $('#m').classList.remove('flash'); }
   const a = b.dataset.a; A[a](b.dataset.v, b); save();
-  if (!['go', 'full', 'print', 'spin'].includes(a)) draw();
+  if (!['go', 'update', 'full', 'print', 'spin'].includes(a)) draw();
 });
 document.addEventListener('submit', e => { e.preventDefault(); A[e.target.dataset.a](); save(); draw(); });
 document.addEventListener('change', e => { const f = E[e.target.dataset.c]; if (f) { f(e.target); save(); /* 等點擊完成再重畫，按鈕才不會按空 */ setTimeout(draw, 160); } });
@@ -542,6 +565,6 @@ document.addEventListener('keydown', e => {
 });
 document.addEventListener('keyup', e => { if (e.code === 'Space' && (cur === 'wheel' || cur === 'timer') && !e.target.closest('input,textarea,select,dialog')) e.preventDefault(); });
 addEventListener('hashchange', route); addEventListener('resize', fit);
-document.addEventListener('visibilitychange', () => { if (!document.hidden) { if (S.timer.run) awake(true); if (cur === 'home') draw(); } });
+document.addEventListener('visibilitychange', () => { if (!document.hidden) { checkVer(); if (S.timer.run) awake(true); if (cur === 'home') draw(); } });
 if (document.fonts) document.fonts.ready.then(fit);
-route(); setInterval(tick, 200);
+route(); setInterval(tick, 200); checkVer(); setInterval(checkVer, 3e5);
