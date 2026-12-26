@@ -95,6 +95,17 @@ function beep(f, t = 0, len = .12, v = .25, type = 'sine') {
   o.type = type; o.frequency.value = f; g.gain.setValueAtTime(v, s); g.gain.exponentialRampToValueAtTime(.001, s + len);
   o.connect(g).connect(ac.destination); o.start(s); o.stop(s + len);
 }
+/* 轉盤撥片打到木釘的「答」：一小段雜音加上木頭聲，越慢越沉、越清楚 */
+let nz;
+function clack(slow) {
+  if (S.mute || !ac) return;
+  const t = ac.currentTime, v = .22 + .33 * slow;
+  if (!nz) { nz = ac.createBuffer(1, Math.ceil(ac.sampleRate * .03), ac.sampleRate); const d = nz.getChannelData(0); for (let i = 0; i < d.length; i++) d[i] = (Math.random() * 2 - 1) * (1 - i / d.length) ** 3; }
+  const n = ac.createBufferSource(), f = ac.createBiquadFilter(), g = ac.createGain();
+  n.buffer = nz; f.type = 'bandpass'; f.frequency.value = 2600 - 900 * slow; f.Q.value = .9; g.gain.value = v * 1.6;
+  n.connect(f).connect(g).connect(ac.destination); n.start(t);
+  beep(1050 - 350 * slow, 0, .035 + .03 * slow, v, 'triangle');
+}
 const ding = () => [660, 880, 1100].forEach((f, i) => beep(f, i * .11, .4));
 const bell = () => { for (let r = 0; r < 3; r++) [784, 659, 698, 523].forEach((f, i) => beep(f, r * 2 + i * .42, .8, .4, 'triangle')); };
 
@@ -223,6 +234,8 @@ function wheelPool() {
   const w = C().wheel; return here().filter(n => !w.norepeat || !w.drawn.includes(n));
 }
 let frozen = null; /* 結果還開著時，轉盤保持原樣 */
+/* 每格邊界一根木釘；項目少的時候每格多加幾根，才會一直有聲音 */
+const pegs = n => Math.max(1, Math.ceil(360 / n / 15));
 const wheelSegs = () => frozen || wheelPool();
 const segText = x => S.wheelMode === 'class' ? (stu(x) && stu(x).name ? `${x} ${stu(x).name}` : String(x)) : S.lists[S.li].items[x];
 function disc(seg) {
@@ -233,18 +246,18 @@ function disc(seg) {
     const w = [...t].reduce((s, c) => s + (c.charCodeAt(0) > 255 ? 1 : .6), 0), fs = Math.min(17, 72 / Math.max(w, 1), n > 2 ? 150 * Math.sin(Math.PI / n) : 17);
     return (n === 1 ? `<circle r="100" fill="${col(0)}"/>` : `<path d="M0 0L${pt(i * a)}A100 100 0 ${a > 180 ? 1 : 0} 1 ${pt((i + 1) * a)}Z" fill="${col(i)}" stroke="#17291f" stroke-width=".5"/>`) +
       `<text x="95" y="0" dy=".36em" text-anchor="end" font-size="${fs.toFixed(1)}" transform="rotate(${((i + .5) * a).toFixed(2)})">${esc(t)}</text>`;
-  }).join('')}<circle r="9" fill="#8b5529"/><circle r="4" fill="#f8f5e9"/></svg>`;
+  }).join('')}${Array.from({ length: n * pegs(n) }, (_, i) => { const [x, y] = pt(i * a / pegs(n)).split(' '); return `<circle cx="${x}" cy="${y}" r="1.7" fill="#fff4e0" stroke="#5a3416" stroke-width=".5"/>`; }).join('')}<circle r="9" fill="#8b5529"/><circle r="4" fill="#f8f5e9"/></svg>`;
 }
 function spin() {
   if (spinning) return;
   if (shown.length) { shown = []; frozen = null; draw(); }
   const seg = wheelPool(); if (!seg.length) return;
   const cl = S.wheelMode === 'class', w = C().wheel, i = ri(seg.length), a = 360 / seg.length;
-  const from = R, stop = -(i + .15 + ri(700) / 1000) * a, to = from + 360 * 6 + (((stop - from) % 360) + 360) % 360;
-  const ms = matchMedia('(prefers-reduced-motion:reduce)').matches ? 300 : 4600, t0 = performance.now(), tool = cur;
-  let last = -1; spinning = true;
+  const from = R, stop = -(i + .15 + ri(700) / 1000) * a, to = from + 360 * 4 + (((stop - from) % 360) + 360) % 360;
+  const ms = matchMedia('(prefers-reduced-motion:reduce)').matches ? 300 : 11000 + ri(2000), t0 = performance.now(), tool = cur;
+  const peg = a / pegs(seg.length); let last = Math.floor(from / peg), heard = 0; spinning = true; frozen = seg;
   const done = () => {
-    spinning = false; R = to % 360; if (cur !== tool) return;
+    spinning = false; R = to % 360; if (cur !== tool) { frozen = null; return; }
     let win = [seg[i]]; const k = cl ? clamp(w.count, 1, seg.length) : 1;
     if (k > 1) win = win.concat(shuffle(seg.filter(x => x !== seg[i])).slice(0, k - 1));
     frozen = seg; shown = win.map(x => cl ? (stu(x) && stu(x).name ? `${x} ${stu(x).name}` : `${x} 號`) : segText(x));
@@ -252,9 +265,14 @@ function spin() {
     ding(); save(); draw();
   };
   const f = t => {
-    const p = clamp((t - t0) / ms, 0, 1), r = from + (to - from) * (1 - (1 - p) ** 4), el = $('#disc');
-    if (el) el.style.transform = `rotate(${r}deg)`;
-    const s = Math.floor(r / a); if (s !== last && el) { last = s; beep(900, 0, .03, .08, 'square'); }
+    const p = clamp((t - t0) / ms, 0, 1), r = from + (to - from) * (1 - (1 - p) ** 3), el = $('#disc');
+    R = r % 360; if (el) el.style.transform = `rotate(${r}deg)`;
+    /* 指針每過一根木釘響一聲；開頭太快時最多每 55 毫秒一聲，才不會糊在一起 */
+    const s = Math.floor(r / peg);
+    if (s !== last && el) {
+      last = s;
+      if (t - heard > 55) { heard = t; clack(p); const q = $('.ptr'); if (q.animate && ms > 1000) q.animate([{ rotate: '-16deg' }, { rotate: '0deg' }], { duration: 60 + 120 * p, easing: 'ease-out' }); }
+    }
     p < 1 && el ? requestAnimationFrame(f) : done();
   };
   requestAnimationFrame(f);
@@ -396,8 +414,8 @@ function askName(title, val, act, v = '') { D = { v }; dlg(`<form data-a="${act}
 const A = {
   go: v => { location.hash = v; }, mute() { S.mute = !S.mute; head(); },
   full() { document.fullscreenElement ? document.exitFullscreen() : document.documentElement.requestFullscreen().catch(() => toast('這裡不能全螢幕，請按鍵盤 F11')); },
-  undo() { if (undoS) { S = load(JSON.parse(undoS)) || S; undoS = null; pick = null; wheelOff(); $('#toast').classList.remove('on'); } },
-  dclose() { $('#dlg').close(); }, classdlg() { classDlg(); },
+  undo() { if (spinning) return; if (undoS) { S = load(JSON.parse(undoS)) || S; undoS = null; pick = null; wheelOff(); $('#toast').classList.remove('on'); } },
+  dclose() { $('#dlg').close(); }, classdlg() { spinning ? toast('等轉盤停了再設定') : classDlg(); },
   evdlg() { dlg(`<form data-a="evsave"><h2>倒數日</h2><label>名稱<input id="evn" value="${esc(S.ev.name)}" maxlength="10"></label><label>日期<input id="evd" type="date" value="${esc(S.ev.d)}"></label><div class="row"><button class="go">儲存</button><button type="button" data-a="dclose">取消</button></div></form>`); },
   evsave() { S.ev = { name: $('#evn').value.trim() || '目標日', d: $('#evd').value }; $('#dlg').close(); },
 
@@ -475,7 +493,7 @@ const A = {
 };
 /* 輸入欄位改變時 */
 const E = {
-  norepeat: e => { wheelOff(); C().wheel.norepeat = e.checked; }, wcount: e => C().wheel.count = clamp(int(e.value, 1), 1, 20), gv: e => C().groups.v = clamp(int(e.value, 6), 1, 60),
+  norepeat: e => { if (spinning) return; wheelOff(); C().wheel.norepeat = e.checked; }, wcount: e => C().wheel.count = clamp(int(e.value, 1), 1, 20), gv: e => C().groups.v = clamp(int(e.value, 6), 1, 60),
   sc: e => reseat(clamp(int(e.value, 6), 1, 12), C().seats.r), sr: e => reseat(C().seats.c, clamp(int(e.value, 6), 1, 12)),
   tname: e => S.teams[+e.dataset.v].name = e.value.trim().slice(0, 12) || `第 ${+e.dataset.v + 1} 組`,
   dper: e => { dutyRebase(); C().duty.per = clamp(int(e.value, 2), 1, 10); }, dfirst: e => { const n = int(e.value, 0); if (!has(n)) return toast('沒有這個座號'); dutyRebase(); C().duty.first = n; }, dsat: e => { dutyRebase(); C().duty.sat = e.checked; },

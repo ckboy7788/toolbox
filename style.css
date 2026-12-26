@@ -61,7 +61,7 @@ main{flex:1;overflow:auto;padding:clamp(14px,2.2vw,32px) max(16px,2.4vw);backgro
 .wheel>div{border-radius:50%;cursor:pointer;will-change:transform}
 .wheel svg{display:block;width:100%}
 .wheel text{fill:var(--dk);font-family:var(--s);font-weight:700}
-.ptr{position:absolute;right:0;top:50%;translate:0 -50%;width:0;height:0;border:22px solid transparent;border-right:46px solid #fff;border-left:0;filter:drop-shadow(-2px 2px 0 #0006)}
+.ptr{position:absolute;right:0;top:50%;translate:0 -50%;width:0;height:0;border:22px solid transparent;border-right:46px solid #fff;border-left:0;filter:drop-shadow(-2px 2px 0 #0006);transform-origin:100% 50%}
 .res{position:absolute;inset:0;display:grid;place-content:center;justify-items:center;gap:14px;z-index:2}
 .res div{background:var(--ink);color:var(--dk);border-radius:18px;padding:14px 34px;text-align:center;box-shadow:0 8px 0 #0005;max-width:100%}
 .res .many{display:flex;flex-wrap:wrap;justify-content:center;gap:10px 26px}
