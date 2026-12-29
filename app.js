@@ -37,7 +37,7 @@ const fresh = () => ({
   wheelMode: 'class', lists: [{ name: '是或否', items: ['是', '否'] }, { name: '第幾組', items: ['第 1 組', '第 2 組', '第 3 組', '第 4 組', '第 5 組', '第 6 組'] }, { name: '小獎勵', items: ['加 1 分', '加 2 分', '先下課 1 分鐘', '指定下一位', '再抽一次', '全班鼓掌'] }], li: 0,
   timer: { mode: 'down', total: 300, left: 300, at: 0, run: false },
   teams: ['第 1 組', '第 2 組', '第 3 組', '第 4 組'].map(name => ({ name, s: 0 })), step: 1,
-  exam: { sub: '物理', a: '', b: '', note: '手機關機放書包' }, board: { t: '安靜自習' }, ev: { name: '學測', d: '2027-01-22' }
+  exam: { sub: '物理', a: '', b: '', note: '手機關機放書包' }, board: { t: '安靜自習' }, ev: { name: '學測', d: '2027-01-22' }, echo: echoFresh()
 });
 /* 讀取存檔或備份：缺的欄位補上預設值，格式不對就回傳 null */
 function load(o) {
@@ -50,6 +50,7 @@ function load(o) {
     r.students = (Array.isArray(c.students) ? c.students : d.students).map(s => ({ n: int(s.n, 0), name: String(s.name || '') }));
     return r;
   });
+  out.echo = { ...f.echo, ...out.echo };
   out.cur = clamp(int(out.cur, 0), 0, out.classes.length - 1);
   return out;
 }
@@ -125,12 +126,14 @@ const I = {
   check: '<path d="M12 10h40v48H12zM24 5h16v10H24z"/><path d="m19 28 4 4 7-8M36 29h10M19 44l4 4 7-8M36 45h10"/>',
   duty: '<path d="M46 6 28 34M20 30l18 11-8 18L8 46zM18 50l5-9M25 54l5-9"/><path d="M50 48c5 0 8 3 8 9H42c0-6 3-9 8-9z"/>',
   exam: '<path d="M13 6h30v24M13 6v52h20M20 17h16M20 26h16M20 35h9"/><circle cx="46" cy="46" r="13"/><path d="M46 39v8l5 3"/>',
-  board: '<path d="M5 9h54v36H5zM10 53h44"/><path d="M15 21h24M15 32h33"/><path d="M42 50h9v5h-9z" fill="currentColor"/>'
+  board: '<path d="M5 9h54v36H5zM10 53h44"/><path d="M15 21h24M15 32h33"/><path d="M42 50h9v5h-9z" fill="currentColor"/>',
+  echo: '<path d="M8 12c10-5 18-4 24 2 6-6 14-7 24-2v38c-10-5-18-4-24 2-6-6-14-7-24-2zM32 14v38"/><path d="M14 22c5-2 9-2 12 0M14 31c5-2 9-2 12 0M38 22c3-2 7-2 12 0"/><path d="m40 40 12-12 4 4-12 12-6 2z" fill="currentColor"/>'
 };
 const T = {
   wheel: ['抽籤轉盤', '抽座號，或抽自己寫的項目'], groups: ['分組', '幾組或幾人一組，順便抽組長'], seats: ['排座位', '抽座位、固定、對調、列印'],
   timer: ['計時器', '倒數和碼錶，切換工具也會繼續'], score: ['計分板', '小組搶答加減分'], check: ['點名收件', '點座號，馬上看到誰還沒交'],
-  duty: ['值日打掃', '自動輪值日生和打掃工作'], exam: ['考試看板', '現在時間、剩餘時間、缺席座號'], board: ['大字板', '一句話放到最大給全班看']
+  duty: ['值日打掃', '自動輪值日生和打掃工作'], exam: ['考試看板', '現在時間、剩餘時間、缺席座號'], board: ['大字板', '一句話放到最大給全班看'],
+  echo: ['Echo 週記百匯', '挑週記主題，直接印學習單']
 };
 const cols = n => n < 5 ? n : Math.min(6, Math.ceil(n / 2));
 let cur = 'home', shown = [], pick = null, spinning = false, R = 0, seatMode = 'swap', flip = false, sheet = -1, undoBtn = null;
@@ -231,7 +234,9 @@ const V = {
     return `<div class="t"><div class="bb"><p id="bt">${esc(S.board.t)}</p></div>
     <div class="chips">${['安靜自習', '小組討論', '兩人討論', '抄筆記', '看黑板', '收書包準備考試', '準時回座位', '桌椅排整齊'].map(x => `<button data-a="bset" data-v="${x}" class="${S.board.t === x ? 'on' : ''}">${x}</button>`).join('')}</div>
     <textarea id="bx" rows="2" aria-label="自己打字">${esc(S.board.t)}</textarea></div>`;
-  }
+  },
+
+  echo: () => echoView()
 };
 
 /* ---------- 轉盤 ---------- */
@@ -513,8 +518,10 @@ const A = {
   br() { let o; try { o = load(JSON.parse($('#bi').value)); } catch { /* 下面會提示 */ } if (!o) return toast('這不是完整的備份，請重新複製一次'); const u = snap(); S = o; sheet = -1; pick = null; wheelOff(); $('#dlg').close(); toast('還原好了', u); },
   bclear() { const u = snap(); S = fresh(); sheet = -1; pick = null; wheelOff(); $('#dlg').close(); toast('全部清掉了', u); }
 };
+Object.assign(A, echoActs);
 /* 輸入欄位改變時 */
 const E = {
+  ...echoEdits,
   norepeat: e => { if (spinning) return; wheelOff(); C().wheel.norepeat = e.checked; }, wcount: e => C().wheel.count = clamp(int(e.value, 1), 1, 20), gv: e => C().groups.v = clamp(int(e.value, 6), 1, 60),
   sc: e => reseat(clamp(int(e.value, 6), 1, 12), C().seats.r), sr: e => reseat(C().seats.c, clamp(int(e.value, 6), 1, 12)),
   tname: e => S.teams[+e.dataset.v].name = e.value.trim().slice(0, 12) || `第 ${+e.dataset.v + 1} 組`,
@@ -541,10 +548,10 @@ function draw() {
   m.innerHTML = V[cur](); m.scrollTop = top; if (op && $('details', m)) $('details', m).open = true;
   /* 重畫後把鍵盤焦點放回原來的按鈕 */
   if (id && m.contains(document.getElementById(id))) document.getElementById(id).focus({ preventScroll: true }); else if (key) { const b = $$('[data-a]', m).find(x => [x.dataset.a, x.dataset.v, x.dataset.s].join() === key); if (b && b.tagName === 'BUTTON') b.focus({ preventScroll: true }); }
-  $('#cls').textContent = C().name; tick(); if (cur === 'board') fit();
+  $('#cls').textContent = C().name; tick(); if (cur === 'board') fit(); if (cur === 'echo') echoFit();
 }
 function route() {
-  const h = location.hash.slice(1); cur = T[h] ? h : 'home'; pick = null; if (!spinning) wheelOff();
+  const [h, sub = ''] = location.hash.slice(1).split('/'); echoId = sub; cur = T[h] ? h : 'home'; pick = null; if (!spinning) wheelOff();
   head(); draw(); $('#m').scrollTop = 0; const b = $('#tray .on'); if (b) $('#tray').scrollLeft = b.offsetLeft - innerWidth / 2 + b.offsetWidth / 2;
 }
 /* iPhone 要等手指放開才准網頁出聲，所以幾種事件都要接，而且要搶在按鈕動作之前 */
@@ -553,7 +560,7 @@ document.addEventListener('click', e => {
   const b = e.target.closest('[data-a]'); if (!b || b.tagName === 'FORM' || b.disabled) return;
   if (S.timer.end && b.id === 'chip') { S.timer.end = false; $('#m').classList.remove('flash'); }
   const a = b.dataset.a; A[a](b.dataset.v, b); save();
-  if (!['go', 'update', 'full', 'print', 'spin'].includes(a)) draw();
+  if (!['go', 'update', 'full', 'print', 'spin', 'eprint', 'erand'].includes(a)) draw();
 });
 document.addEventListener('submit', e => { e.preventDefault(); A[e.target.dataset.a](); save(); draw(); });
 document.addEventListener('change', e => { const f = E[e.target.dataset.c]; if (f) { f(e.target); save(); /* 等點擊完成再重畫，按鈕才不會按空 */ setTimeout(draw, 160); } });
@@ -564,7 +571,7 @@ document.addEventListener('keydown', e => {
   if (e.key === 'Escape' && shown.length) { wheelOff(); draw(); }
 });
 document.addEventListener('keyup', e => { if (e.code === 'Space' && (cur === 'wheel' || cur === 'timer') && !e.target.closest('input,textarea,select,dialog')) e.preventDefault(); });
-addEventListener('hashchange', route); addEventListener('resize', fit);
+addEventListener('hashchange', route); addEventListener('resize', () => { fit(); echoFit(); });
 document.addEventListener('visibilitychange', () => { if (!document.hidden) { checkVer(); if (S.timer.run) awake(true); if (cur === 'home') draw(); } });
 if (document.fonts) document.fonts.ready.then(fit);
 route(); setInterval(tick, 200); checkVer(); setInterval(checkVer, 3e5);
