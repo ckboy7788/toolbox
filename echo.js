@@ -57,7 +57,7 @@ function eBlock(x) {
   const head = `<div class="bh"><b>${esc(x.t)}</b>${x.n ? `<span>${esc(x.n)}</span>` : ''}</div>`, cols = `style="grid-template-columns:repeat(${x.c || 1},minmax(0,1fr))"`;
   let y = '';
   if (x.k === 'check') y = `<div class="bg" ${cols}>${x.o.map(o => `<div>□ ${esc(o)}</div>`).join('')}</div>`;
-  else if (x.k === 'fill') y = `<div class="bg" ${cols}>${x.o.map(o => `<div>${esc(o)}</div>`).join('')}</div>`;
+  else if (x.k === 'fill') y = `<div class="bg" ${cols}>${x.o.map((o, i) => `<div${x.wide && !i ? ' style="grid-column:1/-1"' : ''}>${esc(o)}</div>`).join('')}</div>`;
   else if (x.k === 'cell') y = `<div class="bg top" ${cols}>${x.o.map(o => `<div>${esc(o)}</div>`).join('')}</div>`;
   else if (x.k === 'rate') y = `<div class="bg rt">${x.o.map(o => `<div><span>${esc(o)}</span><i>${sq(x.s, 5)}</i></div>`).join('')}</div>`;
   else if (x.k === 'art') y = `<div class="bart">${EART[x.a]}${x.o.length ? `<p>${esc(x.o.join('/'))}</p>` : ''}</div>`;
