@@ -186,7 +186,7 @@ async function lvTx(fn, code = lvNet && lvNet.code) {
     if (G.rd !== rd) { x.c = {}; x.r = {}; } return { g: JSON.stringify(G), c: x.c, r: x.r, v: (int(d.v, 0) + 1) % 1e9 };
   });
 }
-async function lvDo(fn) { if (lvBusy) return; lvBusy = true; try { await lvTx(fn); } catch (e) { lvSay(e); } lvBusy = false; lvRedraw(); }
+async function lvDo(fn) { if (lvBusy) return; lvBusy = true; try { await lvTx(fn); lvPoll(); } catch (e) { lvSay(e); } lvBusy = false; lvRedraw(); }
 const lvNick = () => { const a = $('#lnick'); if (a) lS().nick = a.value.trim().slice(0, 8); if (!lS().nick) { toast('先取一個綽號'); if (a) a.focus(); return false; } return true; };
 async function lvCreate() {
   if (lvBusy || !lvNick()) return; lvBusy = true; const pid = lvStore().pid, n = lS().nick;
@@ -207,7 +207,19 @@ function lvEnter(code) {
   }).catch(e => { if (lvNet === N) { N.st = lvErr(e); lvRedraw(); } });
 }
 function lvLeave() { if (lvNet && lvNet.un) lvNet.un(); lvNet = null; }
+/* 監聽可能無聲停住（手機切去相機、鎖螢幕、換網路），所以等別人時另外定時讀一次；越久沒動靜讀得越疏 */
+const lvSig = d => d ? JSON.stringify([d.g, lvMap(d.c), lvMap(d.r)].map(x => typeof x === 'string' ? x : Object.entries(x).sort())) : '';
+async function lvPoll(N = lvNet) {
+  if (!N || N.polling || !lvLib) return; N.polling = true;
+  try { const n = N.sn, L = await lvLib, [d, at] = await L.read(N.code);
+    /* 讀的途中監聽已經送來新的，就以監聽為準；內容一樣時，只補做沒成功的步驟 */
+    if (lvNet === N && N.sn === n) { if (lvSig(d) !== N.sig) { N.dead = true; lvSnap(N, d, at); L.kick().catch(() => {}); } else if (N.G) lvStep(N).catch(() => { N.sent = ''; }); } } catch { /* 下次再讀 */ }
+  N.polling = false; N.pn = (N.pn || 0) + 1; N.pt = Date.now();
+}
+['pageshow', 'online', 'focus'].forEach(k => addEventListener(k, () => lvPoll()));
+document.addEventListener('visibilitychange', () => { if (!document.hidden) lvPoll(); });
 function lvSnap(N, d, at) {
+  const sig = lvSig(d); N.sn = (N.sn || 0) + 1; if (sig !== N.sig) { N.sig = sig; N.pn = 0; N.pt = Date.now(); }
   const o = N.G, om = o ? N.turn : '', G = d && Date.now() - at < 12 * 36e5 ? lvClean(d.g) : null;
   if (!G || !G.p.length) { N.st = 'none'; N.G = null; return lvRedraw(); }
   const key = [G.rd, G.s, G.t, G.b && G.b.q, G.b && G.b.f, G.p.length].join(), c = lvMap(d.c), r = lvMap(d.r);
@@ -237,9 +249,10 @@ async function lvStep(N) {
   }
 }
 function lvOwn(N) { const s = lvStore().sec; return s && N.G && s.id === N.G.id && s.rd === N.G.rd && Array.isArray(s.d) ? s.d : null; }
-function lvSlow(N) { const G = N.G; if (!G || lvMe() < 0) return []; const m = lvMissing(N), w = Date.now() - N.chg; return m.length ? (w > 15e3 ? m : []) : G.s === 'call' && w > 45e3 ? [G.p[G.t]] : []; }
+function lvSlow(N) { const G = N.G; if (!G || lvMe() < 0) return []; const m = lvMissing(N), w = Date.now() - N.chg; return m.length ? (w > 40e3 ? m : []) : G.s === 'call' && w > 180e3 ? [G.p[G.t]] : []; }
 function lvNetTick() {
   const N = lvNet; if (N.st === 'load' && Date.now() - N.t0 > 15e3) { N.st = 'off'; lvRedraw(); }
+  if (!document.hidden && (N.G || N.st === 'load') && Date.now() - (N.pt || N.t0) > (N.dead ? [2e3, 3e3, 4e3, 6e3, 1e4] : [3e3, 5e3, 8e3, 12e3, 2e4])[Math.min(N.pn || 0, 4)]) lvPoll(N);
   const k = N.G ? lvSlow(N).map(x => x.id).join() : ''; if (k !== (N.slow || '')) { N.slow = k; lvRedraw(); }
 }
 /* 拿掉離開或沒反應的人；他有在這一輪裡，就整輪重擲 */
@@ -258,14 +271,14 @@ function lvNetView() {
   if (N.st === 'deny') return `<div class="lpass"><h1>連線功能還沒開通</h1><p>先玩「跟電腦玩」或「輪流傳一支手機」。</p>${back}</div>`;
   if (N.st === 'off') return `<div class="lpass"><h1>連不上房間</h1><p>請檢查網路，再試一次。</p><div class="row"><button class="go" data-a="lretry">再試一次</button>${back}</div></div>`;
   if (N.st === 'none') return `<div class="lpass"><h1>找不到房間 ${N.code}</h1><p>房號可能打錯了，或是房間已經關了。</p>${back}</div>`;
-  const G = N.G, me = lvMe(), host = me === 0, hd = `<div class="row lhd"><b>房號 ${N.code}</b><small>${G.p.length} 人</small><button class="lite" data-a="lshare">邀人加入</button></div>`;
+  const G = N.G, me = lvMe(), host = me === 0, hd = `<div class="row lhd"><b>房號 ${N.code}</b><small>${G.p.length} 人</small><button class="lite" data-a="lshare">邀人加入</button><button class="lite" data-a="lsync">更新畫面</button></div>`;
   const join = me >= 0 ? '' : G.p.length >= LVMAX ? '<p class="lwait">房間滿了，可以在這裡看。</p>' : `<form class="ljn" data-a="lsit"><label class="lnick">你的綽號（不要用真名）<input id="lnick" maxlength="8" value="${esc(lS().nick)}" autocomplete="off" placeholder="最多 8 個字"></label><button class="go">加入${G.s === 'call' || G.s === 'open' ? (G.o.elim ? '，下一場開始玩' : '，下一輪開始玩') : ''}</button></form>`;
   const out = me >= 0 ? '<button class="lite" data-a="lbye">離開房間</button>' : '<button class="lite" data-a="lout">回吹牛首頁</button>';
   if (G.s === 'lobby') return `<div class="llob"><div class="lqr">${N.qr}<small>掃描加入</small></div><div class="lcode"><small>房號</small><b>${N.code}</b><small>在「吹牛」選「連線」，輸入房號</small></div></div>
   <ul class="lseat">${G.p.map((x, i) => `<li><b>${esc(x.n)}${i === me ? '（我）' : ''}</b><small>${i ? '準備好了' : '房主'}</small>${host && i ? `<button class="lite" data-a="lkick" data-v="${x.id}">請出去</button>` : ''}</li>`).join('')}</ul>${join}
   ${host ? `${lvOpts(G.o)}<div class="row"><button class="go" data-a="lnstart" ${G.p.length < 2 ? 'disabled' : ''}>${G.p.length < 2 ? '等人加入' : `${G.p.length} 個人，開始`}</button>${out}</div>` : `<p class="lwait">${me >= 0 ? `等 ${lvName(G, 0)} 按開始` : ''}</p><p class="dim">${G.o.k} 顆骰子，${G.o.elim ? '輸了少一顆' : '記輸幾次'}，${G.o.keep ? '1 一直算百搭' : '喊過 1 之後，那一輪 1 不算百搭'}</p><div class="row">${out}</div>`}${lvRules()}`;
   if (G.s === 'end') return hd + lvEnd(G, host ? '<button class="go" data-a="lnlobby">回房間，再玩一次</button>' + out : `<span class="dim">等 ${lvName(G, 0)} 開下一場</span>${out}`) + join;
-  const miss = lvMissing(N), slow = lvSlow(N), sk = slow.length ? `<p class="lslow">${slow.map(x => esc(x.n)).join('、')} 很久沒有動作。${slow.some(x => x.id === N.pid) ? '' : `<button data-a="lskip" data-v="${slow.map(x => x.id).join()}">不等了，這一輪重擲</button>`}</p>` : '';
+  const miss = lvMissing(N), slow = lvSlow(N), sk = slow.length ? `<p class="dim lslow">${slow.some(x => x.id === N.pid) ? '' : `<button class="lite" data-a="lskip" data-v="${slow.map(x => x.id).join()}">${slow.map(x => esc(x.n)).join('、')} 離開了嗎？</button>`}</p>` : '';
   if (G.s === 'open') {
     if (!N.ver.done) return `${hd}${lvBid(G)}<p class="lwait">${lvName(G, G.by)} 抓！${miss.length ? `等 ${miss.map(x => esc(x.n)).join('、')} 開杯……` : '正在數骰子……'}</p>${sk}<div class="row lfoot">${out}</div>`;
     return hd + lvReveal(G, N.ver.dice, N.ver.bad, (me >= 0 ? `<button class="go" data-a="lnnext">下一輪</button>${host && !G.o.elim ? '<button data-a="lnstop">到這裡結束</button>' : ''}` : '') + out) + join;
@@ -295,11 +308,13 @@ const liarActs = {
   lnext() { lvAfter(lv.G, lvSettle(lv.G, lv.dice).lose); if (lv.G.s === 'call') lvDeal(); else ding(); $('#m').scrollTop = 0; },
   lstop() { lv.G.p[lvSettle(lv.G, lv.dice).lose].l++; lv.G.s = 'end'; ding(); },
   lnew() { lvCreate(); }, ljoin() { if (!lvNick()) return; const c = ($('#lcode').value.match(/\d/g) || []).join(''); if (!/^[1-9]\d{4}$/.test(c)) return toast('房號是 5 位數字'); lvJoinSoon = true; document.activeElement.blur(); location.hash = 'liar/' + c; },
+  lsync() { lvPoll(); },
   lback() { location.hash = 'liar/' + lvStore().code; }, lout() { location.hash = 'liar'; }, lretry() { lvEnter(lvNet.code); },
   lsit() { if (lvNick()) { document.activeElement.blur(); lvSit(); } },
   lbye() { const N = lvNet; lvTx(lvDropTx([N.pid]), N.code).catch(() => { /* 離線就直接離開 */ }); const s = lvStore(); delete s.code; try { localStorage.setItem(LVKEY, JSON.stringify(s)); } catch { /* 同上 */ } location.hash = 'liar'; },
   lkick(v) { lvDo(lvDropTx([v])); },
-  lskip(v) { const rd = lvNet.G.rd, key = lvNet.key; lvDo(x => { const G = x.G; if (G.rd !== rd || [G.rd, G.s, G.t, G.b && G.b.q, G.b && G.b.f, G.p.length].join() !== key) return false; const miss = v.split(',').filter(id => { const p = G.p.find(y => y.id === id); return p && !(G.s === 'call' ? lvHas(x.c, G, p) && G.p[G.t] !== p : lvHas(x.r, G, p)); }); return miss.length ? lvDropTx(miss)(x) : false; }); },
+  lskip(v) { const n = v.split(',').map(id => lvNet.G.p.find(x => x.id === id)).filter(Boolean).map(x => esc(x.n)).join('、'); if (n) dlg(`<div><h2>讓 ${n} 離開這一局？</h2><p>這一輪會作廢，其他人重新擲骰。之後還可以再加入。</p><div class="row"><button class="go" data-a="dclose">再等一下</button><button data-a="lskipok" data-v="${esc(v)}">讓他離開，重擲</button></div></div>`); },
+  lskipok(v) { $('#dlg').close(); const rd = lvNet.G.rd, key = lvNet.key; lvDo(x => { const G = x.G; if (G.rd !== rd || [G.rd, G.s, G.t, G.b && G.b.q, G.b && G.b.f, G.p.length].join() !== key) return false; const miss = v.split(',').filter(id => { const p = G.p.find(y => y.id === id); return p && !(G.s === 'call' ? lvHas(x.c, G, p) && G.p[G.t] !== p : lvHas(x.r, G, p)); }); return miss.length ? lvDropTx(miss)(x) : false; }); },
   lnstart() { lvDo(({ G }) => { if (G.s !== 'lobby' || G.p.length < 2 || G.p[0].id !== lvNet.pid) return false; lvStart(G, ri(G.p.length)); }); },
   lnlobby() { lvDo(({ G }) => { if (G.s !== 'end') return false; G.s = 'lobby'; G.rd++; G.b = null; G.p.forEach(x => { x.k = 0; x.j = 0; }); }); },
   lnnext() { lvNetNext(false); }, lnstop() { lvNetNext(true); },
