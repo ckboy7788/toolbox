@@ -100,7 +100,7 @@ function mjTai(x) {
 
 /* ---------- 牌局 ----------
    G 是完整的牌局，只有發牌的那支手機有；別人拿到的是 mjPub（大家都看得到的）和 mjPriv（自己的牌） */
-const mjNew = (names, o) => ({ id: '', e: 1, h: '', q: 0, s: 'lobby', o, p: names.map(n => ({ id: '', n, k: '', ai: 1, au: 0, h: [], f: [], m: [], d: [], s: 0, skip: 0 })), dl: 0, rw: 0, ln: 0, hn: 0, t: 0, w: [], dr: -1, kong: 0, last: null, ev: null, ans: {}, op: {}, res: null });
+const mjNew = (names, o) => ({ id: '', e: 1, h: '', q: 0, s: 'lobby', o, p: names.map(n => ({ id: '', n, k: '', a: -1, ai: 1, au: 0, h: [], f: [], m: [], d: [], s: 0, skip: 0 })), dl: 0, rw: 0, ln: 0, hn: 0, t: 0, w: [], dr: -1, kong: 0, last: null, ev: null, ans: {}, op: {}, res: null });
 const mjSeat = (G, i) => (i - G.dl + 4) % 4;
 const mjLeft = G => G.w.length;
 function mjDeal(G, deck = mjShuf(mjDeck())) {
@@ -219,7 +219,7 @@ function mjStart(G, dl, deck) { G.dl = G.st = dl; G.rw = 0; G.ln = 0; G.hn = 0; 
 function mjPub(G) {
   const live = G.s === 'turn' || G.s === 'claim';
   return { mj: 1, id: G.id, e: G.e, h: G.h, q: G.q, s: G.s, o: G.o, dl: G.dl, st: G.st, rw: G.rw, ln: G.ln, hn: G.hn, t: G.t, rm: G.w.length, last: G.last, ev: G.ev, res: live ? null : G.res,
-    p: G.p.map((p, i) => ({ id: p.id, n: p.n, k: p.k, ai: p.ai, au: p.au, f: mjStr(p.f), m: p.m.map(m => live && m[0] === 'a' ? 'a0' : m), d: mjStr(p.d), c: p.h.length + (live && i === G.t && G.dr >= 0 ? 1 : 0), s: p.s })) };
+    p: G.p.map((p, i) => ({ id: p.id, n: p.n, k: p.k, a: p.a, ai: p.ai, au: p.au, f: mjStr(p.f), m: p.m.map(m => live && m[0] === 'a' ? 'a0' : m), d: mjStr(p.d), c: p.h.length + (live && i === G.t && G.dr >= 0 ? 1 : 0), s: p.s })) };
 }
 /* 自己的手牌、摸到的牌、可以做的動作 */
 const mjPriv = (G, i) => ({ q: G.q, h: mjStr(G.p[i].h), dr: G.t === i && G.s === 'turn' ? G.dr : -1, m: G.p[i].m, op: G.ans[i] ? null : G.op[i] || null, sk: G.p[i].skip });
@@ -246,14 +246,16 @@ function mjRisk(P, seen, i, t) {
 function mjBot(P, me, i, lv) {
   const o = me.op; if (!o) return null; const seat = (i - P.dl + 4) % 4, good = t => t >= 31 || t === 27 + seat || t === 27 + P.rw;
   if (o.hu) return { a: 'hu' };
+  /* 每個小人物的個性，見 mahjong-people.js */
+  const y = { call: 1, def: 1, pair: 0, wild: 0, ...((typeof MJPPL === 'undefined' ? {} : MJPPL[P.p[i].a] || {}).st) };
   const h = mjArr(me.h), ml = me.m.length, seen = mjSeen(P, me, i);
   if (P.s === 'turn') {
     const L = mjOuts(P, me, i), b = Math.min(...L.map(x => x.s));
     if (o.gang) for (const t of o.gang) { const c = mjCnt([...h, me.dr]), pon = me.m.some(m => m[0] === 'p' && mjT(m[2]) === t); if (pon) c[t]--; else c[t] -= 4; if (mjShan(c, ml + (pon ? 0 : 1)) <= b) return { a: 'gang', x: t }; }
-    const fold = lv === 2 && b >= 2 && P.p.some((p, j) => j !== i && p.m.length >= 4) || (lv === 2 && b >= 2 && P.rm < 36), noise = [14, 3, 0][lv];
+    const fold = (lv === 2 ? y.def > 0 : lv === 1 && y.def > 2) && b >= 2 && P.p.some((p, j) => j !== i && p.m.length >= 4) || (lv === 2 && y.def > 0 && b >= 2 && P.rm < 36), noise = [14, 3, 0][lv] + y.wild * (lv < 2 ? 1 : .5);
     let best = null; for (const x of L) {
       if (!fold && x.s > b) continue; const c = mjCnt([...h, ...(me.dr >= 0 ? [me.dr] : [])]);
-      const risk = lv ? mjRisk(P, seen, i, x.t) : 0, v = (fold ? -x.s * 4 - risk * 60 : x.u - risk * [0, 3, b ? 9 : 5][lv]) - (good(x.t) && c[x.t] > 1 ? 2.5 : 0) - (x.t < 27 ? 1 - Math.abs(x.t % 9 - 4) / 5 : good(x.t) ? .3 : 0) * .8 + mjRi(1000) / 1000 * noise;
+      const risk = lv ? mjRisk(P, seen, i, x.t) : 0, v = (fold ? -x.s * 4 - risk * 60 : x.u - risk * y.def * [0, 3, b ? 9 : 5][lv]) - (y.pair && c[x.t] > 1 ? 6 : 0) - (good(x.t) && c[x.t] > 1 ? 2.5 : 0) - (x.t < 27 ? 1 - Math.abs(x.t % 9 - 4) / 5 : good(x.t) ? .3 : 0) * .8 + mjRi(1000) / 1000 * noise;
       if (!best || v > best.v) best = { v, t: x.t };
     }
     return { a: 'out', x: best.t };
@@ -261,7 +263,9 @@ function mjBot(P, me, i, lv) {
   const t = P.last[0], c = mjCnt(h), s0 = mjShan(c, ml), after = (use, n) => { const d = c.slice(); use.forEach(y => d[y]--); let b = 99; for (let k = 0; k < 34; k++) if (d[k]) { d[k]--; b = Math.min(b, mjShan(d, n)); d[k]++; } return b; };
   if (lv === 0 && mjRi(4) === 0) return { a: 'pass' };
   if (o.gang) { const d = c.slice(); d[t] = 0; if (mjShan(d, ml + 1) <= s0 && (ml || s0 <= 1)) return { a: 'gang', x: t }; }
-  if (o.pon) { const s = after([t, t], ml + 1); if (s < s0 || (s === s0 && good(t) && s0 > 0)) return { a: 'pon' }; }
-  if (o.chi && (ml || s0 <= 3 || lv < 2)) { let b = null; for (const x of o.chi) { const s = after([x, x + 1, x + 2].filter(y => y !== t), ml + 1); if (s < s0 && (!b || s < b.s)) b = { s, x }; } if (b) return { a: 'chi', x: b.x }; }
+  /* 不愛吃碰的，門前清的時候要快聽牌才肯動手；愛碰的，沒有退步就碰 */
+  const shy = !y.call && !ml && s0 > 2;
+  if (o.pon) { const s = after([t, t], ml + 1); if ((s < s0 && !shy) || (s === s0 && s0 > 0 && (good(t) || (s0 > 1 && (y.pair || (y.call > 1 && !y.chi)))))) return { a: 'pon' }; }
+  if (o.chi && !shy && !(y.pair && s0 > 1) && (ml || s0 <= 3 || lv < 2 || y.chi)) { let b = null; for (const x of o.chi) { const s = after([x, x + 1, x + 2].filter(y => y !== t), ml + 1); if (s < s0 && (!b || s < b.s)) b = { s, x }; } if (b) return { a: 'chi', x: b.x }; }
   return { a: 'pass' };
 }
