@@ -21,7 +21,9 @@ const lvHit = (G, d, f) => d === f || (d === 1 && lvWild(G, f));
 const lvCount = (G, ds, f) => ds.filter(d => lvHit(G, d, f)).length;
 const lvNextI = (G, i) => { for (let j = 1; j <= G.p.length; j++) { const k = (i + j) % G.p.length; if (G.p[k].k > 0) return k; } return 0; };
 function lvCall(G, q, f) { G.b = { q, f, w: G.t }; if (f === 1) G.pure = true; G.p[G.t].c = [q, f]; G.t = lvNextI(G, G.t); }
-function lvCatch(G) { G.s = 'open'; G.by = G.t; }
+/* 除了剛喊的人，還在玩的人都能抓，不用等輪到 */
+const lvCan = (G, i) => G.s === 'call' && !!G.b && i !== G.b.w && !!G.p[i] && G.p[i].k > 0;
+function lvCatch(G, i = G.t) { G.s = 'open'; G.by = i; }
 /* dice：{ 玩家 id: [點數…] }；bad：骰子和鎖碼對不上的人 */
 function lvSettle(G, dice, bad = []) {
   const n = G.p.reduce((a, x) => a + (x.k > 0 && !bad.includes(x.id) ? lvCount(G, dice[x.id] || [], G.b.f) : 0), 0), cheat = G.p.findIndex(x => x.k > 0 && bad.includes(x.id));
@@ -45,15 +47,18 @@ function lvTail(m, r, p) {
 const lvP = (G, f) => lvWild(G, f) ? 1 / 3 : 1 / 6;
 const lvChance = (G, own, q, f) => lvTail(lvTotal(G) - own.length, q - lvCount(G, own, f), lvP(G, f));
 
+/* 上一句成立的機會。喊的人手上多半有這個點數，所以把他的骰子算得比平均多一點 */
+function lvBelieve(G, own, hint) {
+  const p = lvP(G, G.b.f), need = G.b.q - lvCount(G, own, G.b.f), kb = G.p[G.b.w].k, kr = lvTotal(G) - own.length - kb; let pb = 0;
+  for (let i = 0; i <= kb; i++) pb += (lvTail(kb, i, p + hint) - lvTail(kb, i + 1, p + hint)) * lvTail(kr, need - i, p);
+  return pb;
+}
+/* 還沒輪到的電腦，很有把握才會搶著抓 */
+const lvSnipe = (G, dice, level) => shuffle(G.p.map((x, i) => i)).find(i => G.p[i].ai && i !== G.t && lvCan(G, i) && lvBelieve(G, dice[G.p[i].id], .1) < [.04, .08, .12][level]);
 /* 電腦只看得到自己的骰子和大家喊過的話。lv 0 簡單、1 普通、2 厲害 */
 function lvThink(G, own, level, rnd = Math.random) {
   const noise = [.38, .14, .03][level], hint = [0, .06, .2][level], jig = () => (rnd() - .5) * 2 * noise, tot = lvTotal(G), c = [];
-  let pb = null;
-  if (G.b) {
-    /* 喊的人手上多半有這個點數，所以把他的骰子算得比平均多一點 */
-    const p = lvP(G, G.b.f), need = G.b.q - lvCount(G, own, G.b.f), kb = G.p[G.b.w].k, kr = tot - own.length - kb; pb = 0;
-    for (let i = 0; i <= kb; i++) pb += (lvTail(kb, i, p + hint) - lvTail(kb, i + 1, p + hint)) * lvTail(kr, need - i, p);
-  }
+  const pb = G.b ? lvBelieve(G, own, hint) : null;
   for (const f of LVFACE) for (let q = lvMin(G, f), e = Math.min(tot, q + (G.b ? 1 : Math.ceil(tot / 4))); q <= e; q++) {
     const pt = lvChance(G, own, q, f), pub = lvTail(tot, q, lvP(G, f));
     c.push({ q, f, v: pt + (1 - pt) * pub * (level ? .65 : .4) + (G.b ? 0 : q * .012) + jig() });
@@ -85,10 +90,12 @@ function lvChooser(G, own) {
   ${pr ? `<p class="lprob">${G.b ? `上一句成立的機會 <b>${lvPct(lvChance(G, own, G.b.q, G.b.f))}</b>　` : ''}${p ? `我要喊的 <b>${lvPct(lvChance(H, own, p.q, p.f))}</b>` : ''}</p>` : ''}
   <div class="lact">${p ? `<button class="go" data-a="lcall">喊 ${p.q} 個 ${p.f}</button>` : ''}${G.b ? '<button class="go lcat" data-a="lcatch">抓！</button>' : ''}</div></div>`;
 }
+const lvWaitCatch = (G, own) => `<div class="lch"><div class="lact"><button class="go lcat" data-a="lcatch">抓！</button></div>${lS().prob && own ? `<p class="lprob">上一句成立的機會 <b>${lvPct(lvChance(G, own, G.b.q, G.b.f))}</b></p>` : ''}</div>`;
+const lvPassCatch = (G, skip) => { const a = G.p.map((x, i) => i).filter(i => i !== skip && lvCan(G, i)); return a.length ? `<div class="lpc"><small>不用等輪到，也可以抓</small><div class="chips">${a.map(i => `<button class="lcat" data-a="lcatch" data-v="${i}">${lvName(G, i)} 抓！</button>`).join('')}</div></div>` : ''; };
 const lvMine = (G, own) => `<div class="lmine">${lvPeek ? own.map(d => lvDie(d, G.b && lvHit(G, d, G.b.f) ? 'hit' : '')).join('') : own.map(() => '<span class="die cup">？</span>').join('')}<button class="lite" data-a="lpeek">${lvPeek ? '蓋住' : '看我的骰子'}</button></div>`;
 function lvReveal(G, dice, bad, foot) {
   const r = lvSettle(G, dice, bad), f = G.b.f, w = G.p[r.lose];
-  return `<div class="lres"><h1>${r.cheat >= 0 ? `${lvName(G, r.cheat)} 的骰子和一開始不一樣` : r.ok ? '抓錯了！' : '抓到了！'}</h1><p>${lvName(G, G.b.w)} 喊 ${G.b.q} 個 ${f}，實際有 <b>${r.n}</b> 個（${lvWild(G, f) ? '1 算百搭' : '1 不算百搭'}）</p><h2>${esc(w.n)} 輸了這一輪${G.o.elim ? (w.k > 1 ? '，少一顆骰子' : '，出局') : ''}</h2></div>
+  return `<div class="lres"><h1>${r.cheat >= 0 ? `${lvName(G, r.cheat)} 的骰子和一開始不一樣` : r.ok ? '抓錯了！' : '抓到了！'}</h1><p>${lvName(G, G.b.w)} 喊 ${G.b.q} 個 ${f}，${lvName(G, G.by)} 抓，實際有 <b>${r.n}</b> 個（${lvWild(G, f) ? '1 算百搭' : '1 不算百搭'}）</p><h2>${esc(w.n)} 輸了這一輪${G.o.elim ? (w.k > 1 ? '，少一顆骰子' : '，出局') : ''}</h2></div>
   <ul class="lall">${G.p.map(x => x.k ? `<li><b>${esc(x.n)}</b><div>${(dice[x.id] || []).map(d => lvDie(d, lvHit(G, d, f) ? 'hit' : 'dimd')).join('')}</div></li>` : '').join('')}</ul><div class="row lfoot">${foot}</div>`;
 }
 function lvEnd(G, foot) {
@@ -96,7 +103,7 @@ function lvEnd(G, foot) {
   return `<div class="lres"><h1>${tie.length === a.length ? '大家平手' : tie.map(x => esc(x.n)).join('、') + ' 最會吹牛'}</h1></div><table class="lrank"><tbody>${a.map(x => `<tr><td>${esc(x.n)}</td><td class="n">${G.o.elim ? (x.k ? `剩 ${x.k} 顆` : '出局') : `輸 ${x.l} 次`}</td></tr>`).join('')}</tbody></table><div class="row lfoot">${foot}</div>`;
 }
 const lvRules = () => `<details class="lrule"><summary>怎麼玩</summary><div><p>每人擲自己的骰子，只看自己的。輪流喊「全部人的骰子合起來，至少有幾個幾點」。</p>
-<p>下一個人要喊得更大：個數變多，或個數一樣、點數變大。點數由小到大是 2、3、4、5、6、1。</p><p>不相信上一個人，就按「抓」。大家開杯一起數，個數夠，抓的人輸；不夠，喊的人輸。輸的人下一輪先喊。</p>
+<p>下一個人要喊得更大：個數變多，或個數一樣、點數變大。點數由小到大是 2、3、4、5、6、1。</p><p>不相信剛喊的那句，就按「抓」。除了喊的人，誰都可以抓，不用等輪到，先按的人算數。大家開杯一起數，個數夠，抓的人輸；不夠，喊的人輸。輸的人下一輪先喊。</p>
 <p>1 是百搭，可以當任何點數。${lS().keep ? '這裡設定成 1 一直算百搭。' : '但有人喊過 1 之後，這一輪的 1 就只算 1，不再是百搭。'}</p><p>固定骰子的玩法，第一句的個數至少要等於人數；輸了少一顆的玩法，從 1 個起喊。</p>
 <p>機率：別人的一顆骰子，1 算百搭時有 1/3 的機會算進去，不算百搭時是 1/6。畫面上的百分比就是這樣算的，只看得到自己的骰子。</p></div></details>`;
 const lvSeg = (a, cur, L) => `<div class="chips">${L.map(([v, t]) => `<button data-a="${a}" data-v="${v}" class="${String(cur) === String(v) ? 'on' : ''}">${t}</button>`).join('')}</div>`;
@@ -124,24 +131,26 @@ function lvGameView() {
   if (G.s === 'end') return lvEnd(G, '<button class="go" data-a="lgo">再玩一次</button><button data-a="lquit">改設定</button>');
   if (G.s === 'open') return lvReveal(G, lv.dice, [], `<button class="go" data-a="lnext">${G.o.elim && lvAlive(G).length === 2 && G.p[lvSettle(G, lv.dice).lose].k === 1 ? '看結果' : '下一輪'}</button>${G.o.elim ? '' : '<button data-a="lstop">到這裡結束</button>'}`);
   const me = lv.kind === 'ai' ? 0 : G.t, own = lv.dice[G.p[me].id], top = lvBid(G) + lvSeats(G, lv.kind === 'ai' ? 0 : -1);
-  if (lv.kind === 'pass' && lv.hide) return `${top}<div class="lpass"><p>把手機交給</p><h1>${lvName(G, me)}</h1><p class="dim">其他人先不要看螢幕</p><button class="go" data-a="lshow">我是 ${lvName(G, me)}，看骰子</button></div><div class="row lfoot">${quit}</div>`;
+  if (lv.kind === 'pass' && lv.hide) return `${top}<div class="lpass"><p>把手機交給</p><h1>${lvName(G, me)}</h1><p class="dim">其他人先不要看螢幕</p><button class="go" data-a="lshow">我是 ${lvName(G, me)}，看骰子</button>${lvPassCatch(G, -1)}</div><div class="row lfoot">${quit}</div>`;
   const mine = G.t === me;
-  return `${top}${own.length ? lvMine(G, own) : ''}${mine ? lvChooser(G, own) : `<p class="lwait">${lvName(G, G.t)} 正在想……</p>`}<div class="row lfoot">${quit}${lvProbBox()}</div>`;
+  return `${top}${own.length ? lvMine(G, own) : ''}${mine ? lvChooser(G, own) : `<p class="lwait">${lvName(G, G.t)} 正在想……</p>${lvCan(G, me) ? lvWaitCatch(G, own) : ''}`}${lv.kind === 'pass' ? lvPassCatch(G, G.t) : ''}<div class="row lfoot">${quit}${lvProbBox()}</div>`;
 }
 /* 把畫面上「這一局」的狀態推進一步 */
 function lvDeal() { lv.dice = {}; lv.G.p.forEach(x => { lv.dice[x.id] = lvRollN(x.k); }); lvPick = null; lvPeek = true; lv.hide = lv.kind === 'pass'; lv.at = Date.now() + 1500; lvRattle(); }
 function lvRattle() { for (let i = 0; i < 7; i++) setTimeout(() => clack(.2 + i * .1), i * 75); }
 const lvSfx = ok => ok ? ding() : [330, 262].forEach((f, i) => beep(f, i * .16, .3, .25, 'triangle'));
 function lvTurnDone() {
-  const G = lv.G; lvPick = null; lv.at = Date.now() + 1100 + ri(900);
+  const G = lv.G; lvPick = null; lv.at = Date.now() + 2000 + ri(1000); lv.chk = true;
   if (G.s === 'open') { lvRattle(); if (lv.kind === 'ai') { const win = lvSettle(G, lv.dice).lose !== 0; setTimeout(() => lvSfx(win), 600); } return; }
   beep(520, 0, .08, .15); if (lv.kind === 'pass') { lv.hide = true; lvPeek = true; }
 }
 function liarTick() {
   if (lvDirty && !lvTyping()) { lvDirty = false; draw(); }
   if (lvNet) return lvNetTick();
-  if (!lv || lv.kind !== 'ai' || lv.G.s !== 'call' || !lv.G.p[lv.G.t].ai || Date.now() < lv.at) return;
-  const G = lv.G, c = lvThink(G, lv.dice[G.p[G.t].id], lS().lv); c ? lvCall(G, c.q, c.f) : lvCatch(G); lvTurnDone(); draw();
+  if (!lv || lv.kind !== 'ai' || lv.G.s !== 'call' || Date.now() < lv.at) return;
+  const G = lv.G; if (lv.chk) { lv.chk = false; const i = lvSnipe(G, lv.dice, lS().lv); if (i !== undefined) { lvCatch(G, i); lvTurnDone(); draw(); return; } }
+  if (!G.p[G.t].ai) return;
+  const c = lvThink(G, lv.dice[G.p[G.t].id], lS().lv); c ? lvCall(G, c.q, c.f) : lvCatch(G); lvTurnDone(); draw();
 }
 const liarBusy = () => cur === 'liar' && (!!lv || !!lvNet);
 const lvTyping = () => { const a = document.activeElement; return !!a && a.tagName === 'INPUT' && a.type !== 'checkbox' && $('#m').contains(a); };
@@ -186,7 +195,10 @@ async function lvTx(fn, code = lvNet && lvNet.code) {
     if (G.rd !== rd) { x.c = {}; x.r = {}; } return { g: JSON.stringify(G), c: x.c, r: x.r, v: (int(d.v, 0) + 1) % 1e9 };
   });
 }
-async function lvDo(fn) { if (lvBusy) return; lvBusy = true; try { await lvTx(fn); lvPoll(); } catch (e) { lvSay(e); } lvBusy = false; lvRedraw(); }
+/* 前一個動作還在送，就排在後面，不把按下去的動作丟掉；每個動作寫入前都會重新檢查合不合規則 */
+let lvLine = Promise.resolve();
+const lvDo = fn => { const N = lvNet; return lvLine = lvLine.then(() => lvNet === N ? lvDoNow(fn) : null); };
+async function lvDoNow(fn) { lvBusy = true; try { await lvTx(fn); lvPoll(); } catch (e) { lvSay(e); } lvBusy = false; lvRedraw(); }
 const lvNick = () => { const a = $('#lnick'); if (a) lS().nick = a.value.trim().slice(0, 8); if (!lS().nick) { toast('先取一個綽號'); if (a) a.focus(); return false; } return true; };
 async function lvCreate() {
   if (lvBusy || !lvNick()) return; lvBusy = true; const pid = lvStore().pid, n = lS().nick;
@@ -284,7 +296,7 @@ function lvNetView() {
     return hd + lvReveal(G, N.ver.dice, N.ver.bad, (me >= 0 ? `<button class="go" data-a="lnnext">下一輪</button>${host && !G.o.elim ? '<button data-a="lnstop">到這裡結束</button>' : ''}` : '') + out) + join;
   }
   const own = me >= 0 && G.p[me].k ? lvOwn(N) : null, wait = miss.map(x => G.p.indexOf(x));
-  return `${hd}${lvBid(G)}${lvSeats(G, me, wait)}${own ? lvMine(G, own) : me >= 0 && G.p[me].k && !wait.includes(me) ? '<p class="lslow">這支手機找不到這一輪的骰子，請離開房間再加入。</p>' : ''}${own && me === G.t && !wait.length ? lvChooser(G, own) : `<p class="lwait">${wait.length ? '大家擲骰中……' : `等 ${lvName(G, G.t)} 喊`}</p>`}${sk}${join}<div class="row lfoot">${out}${own ? lvProbBox() : ''}</div>`;
+  return `${hd}${lvBid(G)}${lvSeats(G, me, wait)}${own ? lvMine(G, own) : me >= 0 && G.p[me].k && !wait.includes(me) ? '<p class="lslow">這支手機找不到這一輪的骰子，請離開房間再加入。</p>' : ''}${own && me === G.t && !wait.length ? lvChooser(G, own) : `<p class="lwait">${wait.length ? '大家擲骰中……' : `等 ${lvName(G, G.t)} 喊`}</p>${me >= 0 && !wait.length && lvCan(G, me) ? lvWaitCatch(G, own) : ''}`}${sk}${join}<div class="row lfoot">${out}${own ? lvProbBox() : ''}</div>`;
 }
 
 /* 換頁或網址改變時 */
@@ -301,10 +313,21 @@ const liarActs = {
   lface(v) { if (lvPick) lvPick.f = +v; }, lqty(v) { if (lvPick) lvPick.q += +v; },
   lcall() {
     if (!lvPick) return; const { q, f } = lvPick;
-    if (lvNet) return void lvDo(x => { if (!lvMyTurn(x) || !lvLegal(x.G, q, f)) return false; lvCall(x.G, q, f); });
+    if (lvNet) return void lvDo(x => { if (x.G.s === 'open' && x.G.rd === lvNet.G.rd && x.G.p[x.G.by].id !== lvNet.pid) throw lvNo(`${x.G.p[x.G.by].n} 先抓了`); if (!lvMyTurn(x) || !lvLegal(x.G, q, f)) return false; lvCall(x.G, q, f); });
     if (lv && lvLegal(lv.G, q, f)) { lvCall(lv.G, q, f); lvTurnDone(); }
   },
-  lcatch() { if (lvNet) return void lvDo(x => { if (!lvMyTurn(x) || !x.G.b) return false; lvCatch(x.G); }); if (lv && lv.G.b) { lvCatch(lv.G); lvTurnDone(); } },
+  lcatch(v) {
+    const N = lvNet; if (N) {
+      const b = N.G.b, rd = N.G.rd; if (!b) return;
+      return void lvDo(x => {
+        const G = x.G, i = G.p.findIndex(y => y.id === N.pid); if (G.rd !== rd) throw lvNo('這一輪已經結束了');
+        if (G.s === 'open') { if (G.by === i) return false; throw lvNo(`${G.p[G.by].n} 先抓了`); }
+        if (!G.b || G.b.q !== b.q || G.b.f !== b.f) throw lvNo(`慢了一步，${G.b ? G.p[G.b.w].n + ' 已經喊 ' + G.b.q + ' 個 ' + G.b.f : '這一輪重擲了'}`);
+        if (!lvCan(G, i)) return false; lvCatch(G, i);
+      });
+    }
+    const i = v === undefined ? (lv.kind === 'ai' ? 0 : lv.G.t) : +v; if (lv && lvCan(lv.G, i)) { lvCatch(lv.G, i); lvTurnDone(); }
+  },
   lnext() { lvAfter(lv.G, lvSettle(lv.G, lv.dice).lose); if (lv.G.s === 'call') lvDeal(); else ding(); $('#m').scrollTop = 0; },
   lstop() { lv.G.p[lvSettle(lv.G, lv.dice).lose].l++; lv.G.s = 'end'; ding(); },
   lnew() { lvCreate(); }, ljoin() { if (!lvNick()) return; const c = ($('#lcode').value.match(/\d/g) || []).join(''); if (!/^[1-9]\d{4}$/.test(c)) return toast('房號是 5 位數字'); lvJoinSoon = true; document.activeElement.blur(); location.hash = 'liar/' + c; },

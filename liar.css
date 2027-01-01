@@ -23,3 +23,4 @@
 .lqr{display:grid;justify-items:center;gap:4px}.lqr svg{width:clamp(150px,22vw,230px);height:auto;background:#fff;border-radius:10px;display:block}.lqr.big svg{width:min(100%,340px)}
 @media(max-width:600px){.lv{gap:10px}.lbid{padding:6px}.lseat{grid-template-columns:repeat(auto-fit,minmax(78px,1fr));gap:6px}.lseat li{padding:4px}.lseat b{font-size:15px;line-height:1.25}.lmine{gap:6px}.lmine .lite{padding-inline:2px}.lbid div{font-size:32px}.lch{gap:7px}.lface button{min-height:50px}.lface{gap:6px}.lqty button{min-height:46px}.lprob{font-size:15px}.ljoin .go{padding-inline:20px}.lall li{grid-template-columns:5.2em minmax(0,1fr)}.lall div{gap:4px}}
 .ljoin .go{flex:none}
+.lpc{display:grid;gap:6px;justify-items:center}.lpc .chips{justify-content:center}.lpc button{color:var(--dk);font-weight:700}
