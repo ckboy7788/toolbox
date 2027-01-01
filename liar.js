@@ -1,7 +1,7 @@
 'use strict';
 /* 吹牛（骰子）。規則、電腦對手、傳手機、連線都在這裡；連線用的 Firebase 在 liar-net.js，要連線時才下載。
    連線時骰子不會寫進資料庫：每支手機自己擲，先寫「鎖碼」（加鹽雜湊），開杯後才公開骰子，大家各自核對。 */
-const liarFresh = () => ({ kind: 'ai', n: 3, k: 5, elim: false, keep: false, prob: true, lv: 1, names: ['玩家 1', '玩家 2', '玩家 3', '玩家 4', '玩家 5', '玩家 6', '玩家 7', '玩家 8'], nick: '' });
+const liarFresh = () => ({ kind: 'ai', n: 3, k: 5, elim: false, keep: false, prob: true, help: true, lv: 1, names: ['玩家 1', '玩家 2', '玩家 3', '玩家 4', '玩家 5', '玩家 6', '玩家 7', '玩家 8'], nick: '' });
 const lS = () => S.liar;
 let lv = null;        /* 正在玩的這一局：{ kind, G, dice, hide, at } */
 let lvNet = null;     /* 連線房間：{ code, st, G, c, r, sec, ver, chg, un } */
@@ -68,11 +68,30 @@ function lvThink(G, own, level, rnd = Math.random) {
   return level && rnd() < .15 && c[2] && c[2].v > .45 ? c[1 + Math.floor(rnd() * 2)] : c[0];
 }
 
+/* 小助理：只用自己的骰子、場上總骰數和喊過的話，不碰別人的骰子。回傳 { go: 'catch'|'bid'|'wait', q, f, t } */
+function lvAdvise(G, own, mine) {
+  const pct = p => p > .995 ? '幾乎一定成立' : p < .005 ? '幾乎不可能成立' : `成立的機會${lvPct(p)}`, b = G.b, raw = b && lvChance(G, own, b.q, b.f), have = b && lvCount(G, own, b.f), rest = lvTotal(G) - own.length;
+  const why = b && (have >= b.q ? `你自己就有 ${have} 個，這句一定是真的。` : b.q - have > rest ? '別人的骰子全算進去也不夠，這句不可能是真的。' : `你有 ${have} 個，別人 ${rest} 顆裡要有 ${b.q - have} 個，${pct(raw)}。`);
+  if (!mine) {
+    const p = lvBelieve(G, own, .2);
+    return p < .25 ? { go: 'catch', t: `可以抓。${why}` } : { go: 'wait', t: p < .55 ? `先不要急著抓，看下一位怎麼喊。${why}` : `先不要抓。${why}${raw < .5 ? '不過喊的人手上可能就有。' : ''}` };
+  }
+  const c = lvThink(G, own, 2, () => .5); if (!c) return { go: 'catch', t: `建議抓。${why}${raw >= .5 ? '再往上喊更危險。' : ''}` };
+  const H = { ...G, pure: G.pure || c.f === 1 }, h = lvCount(H, own, c.f), p = lvChance(H, own, c.q, c.f);
+  return { go: 'bid', q: c.q, f: c.f, t: `建議喊 ${c.q} 個 ${c.f}。你有 ${h} 個，${pct(p)}。${p < .45 ? '沒有很穩的喊法，這句要靠膽量。' : ''}` };
+}
+
 /* ---------- 骰子和共用畫面 ---------- */
 const LVPIP = { 1: [[32, 32]], 2: [[18, 18], [46, 46]], 3: [[17, 17], [32, 32], [47, 47]], 4: [[19, 19], [45, 19], [19, 45], [45, 45]], 5: [[18, 18], [46, 18], [32, 32], [18, 46], [46, 46]], 6: [[19, 15], [45, 15], [19, 32], [45, 32], [19, 49], [45, 49]] };
 const lvDie = (d, cl = '') => `<svg class="die ${cl}" viewBox="0 0 64 64" role="img" aria-label="${d} 點"><rect x="2" y="2" width="60" height="60" rx="13"/>${LVPIP[d].map(([x, y]) => `<circle cx="${x}" cy="${y}" r="${d === 1 ? 11 : 6.5}"${d === 1 || d === 4 ? ' class="rd"' : ''}/>`).join('')}</svg>`;
 const lvName = (G, i) => G.p[i] ? esc(G.p[i].n) : '';
 const lvOneText = G => G.o.keep ? '1 一直算百搭' : G.pure ? '有人喊過 1，這一輪 1 不算百搭' : '1 算百搭';
+const LVBUD = '<svg viewBox="0 0 64 64" aria-hidden="true"><path d="M32 12V5" stroke="#f8f5e9" stroke-width="3"/><circle cx="32" cy="5" r="4" fill="#ffa6b5"/><rect x="8" y="12" width="48" height="46" rx="13" fill="#98d7f6"/><circle cx="23" cy="32" r="5" fill="#17291f"/><circle cx="41" cy="32" r="5" fill="#17291f"/><path d="M23 44q9 7 18 0" fill="none" stroke="#17291f" stroke-width="3" stroke-linecap="round"/></svg>';
+/* 建議會透露自己的骰子，所以蓋住骰子時不顯示；旁觀和交手機的畫面本來就沒有這一塊 */
+function lvHelp(G, own, mine) {
+  if (!lS().help || !lvPeek || !own || !own.length) return ''; const a = lvAdvise(G, own, mine);
+  return `<div class="lhelp">${LVBUD}<p><b>小助理</b>${a.t}</p>${a.go === 'bid' && !(lvPick && lvPick.q === a.q && lvPick.f === a.f) ? `<button data-a="lpick" data-v="${a.q}" data-s="${a.f}">選這個</button>` : ''}</div>`;
+}
 const lvPct = p => p > .995 ? '幾乎一定' : p < .005 ? '幾乎不可能' : `約 ${Math.round(p * 100)}%`;
 function lvBid(G) {
   return G.b ? `<div class="lbid"><small>${lvName(G, G.b.w)} 喊</small><div><b>${G.b.q}</b> 個 ${lvDie(G.b.f)}</div><span class="${G.pure && !G.o.keep ? 'pure' : ''}">${lvOneText(G)}</span></div>`
@@ -84,13 +103,13 @@ function lvSeats(G, me, wait = []) {
 function lvChooser(G, own) {
   if (!lvPick || !LVFACE.includes(lvPick.f) || lvMin(G, lvPick.f) > lvTotal(G)) { const f = LVFACE.find(f => lvMin(G, f) <= lvTotal(G) && lvMin(G, f) === Math.min(...LVFACE.map(x => lvMin(G, x)))); lvPick = f ? { f, q: lvMin(G, f) } : null; }
   if (lvPick) lvPick.q = clamp(lvPick.q, lvMin(G, lvPick.f), lvTotal(G));
-  const p = lvPick, pr = lS().prob, H = p && { ...G, pure: G.pure || p.f === 1 };
+  const p = lvPick, pr = lS().prob && lvPeek, H = p && { ...G, pure: G.pure || p.f === 1 };
   return `<div class="lch">${p ? `<div class="lface">${LVFACE.map(f => `<button data-a="lface" data-v="${f}" class="${p.f === f ? 'on' : ''}" aria-label="喊 ${f} 點" ${lvMin(G, f) > lvTotal(G) ? 'disabled' : ''}>${lvDie(f)}</button>`).join('')}</div>
   <div class="lqty"><button data-a="lqty" data-v="-1" aria-label="少一個" ${p.q <= lvMin(G, p.f) ? 'disabled' : ''}>−</button><b>${p.q} 個</b><button data-a="lqty" data-v="1" aria-label="多一個" ${p.q >= lvTotal(G) ? 'disabled' : ''}>＋</button></div>` : '<p class="dim">已經喊到最大了，只能抓。</p>'}
   ${pr ? `<p class="lprob">${G.b ? `上一句成立的機會 <b>${lvPct(lvChance(G, own, G.b.q, G.b.f))}</b>　` : ''}${p ? `我要喊的 <b>${lvPct(lvChance(H, own, p.q, p.f))}</b>` : ''}</p>` : ''}
-  <div class="lact">${p ? `<button class="go" data-a="lcall">喊 ${p.q} 個 ${p.f}</button>` : ''}${G.b ? '<button class="go lcat" data-a="lcatch">抓！</button>' : ''}</div></div>`;
+  ${lvHelp(G, own, true)}<div class="lact">${p ? `<button class="go" data-a="lcall">喊 ${p.q} 個 ${p.f}</button>` : ''}${G.b ? '<button class="go lcat" data-a="lcatch">抓！</button>' : ''}</div></div>`;
 }
-const lvWaitCatch = (G, own) => `<div class="lch"><div class="lact"><button class="go lcat" data-a="lcatch">抓！</button></div>${lS().prob && own ? `<p class="lprob">上一句成立的機會 <b>${lvPct(lvChance(G, own, G.b.q, G.b.f))}</b></p>` : ''}</div>`;
+const lvWaitCatch = (G, own) => `<div class="lch">${lvHelp(G, own, false)}<div class="lact"><button class="go lcat" data-a="lcatch">抓！</button></div>${lS().prob && lvPeek && own && own.length ? `<p class="lprob">上一句成立的機會 <b>${lvPct(lvChance(G, own, G.b.q, G.b.f))}</b></p>` : ''}</div>`;
 const lvPassCatch = (G, skip) => { const a = G.p.map((x, i) => i).filter(i => i !== skip && lvCan(G, i)); return a.length ? `<div class="lpc"><small>不用等輪到，也可以抓</small><div class="chips">${a.map(i => `<button class="lcat" data-a="lcatch" data-v="${i}">${lvName(G, i)} 抓！</button>`).join('')}</div></div>` : ''; };
 const lvMine = (G, own) => `<div class="lmine">${lvPeek ? own.map(d => lvDie(d, G.b && lvHit(G, d, G.b.f) ? 'hit' : '')).join('') : own.map(() => '<span class="die cup">？</span>').join('')}<button class="lite" data-a="lpeek">${lvPeek ? '蓋住' : '看我的骰子'}</button></div>`;
 function lvReveal(G, dice, bad, foot) {
@@ -105,11 +124,11 @@ function lvEnd(G, foot) {
 const lvRules = () => `<details class="lrule"><summary>怎麼玩</summary><div><p>每人擲自己的骰子，只看自己的。輪流喊「全部人的骰子合起來，至少有幾個幾點」。</p>
 <p>下一個人要喊得更大：個數變多，或個數一樣、點數變大。點數由小到大是 2、3、4、5、6、1。</p><p>不相信剛喊的那句，就按「抓」。除了喊的人，誰都可以抓，不用等輪到，先按的人算數。大家開杯一起數，個數夠，抓的人輸；不夠，喊的人輸。輸的人下一輪先喊。</p>
 <p>1 是百搭，可以當任何點數。${lS().keep ? '這裡設定成 1 一直算百搭。' : '但有人喊過 1 之後，這一輪的 1 就只算 1，不再是百搭。'}</p><p>固定骰子的玩法，第一句的個數至少要等於人數；輸了少一顆的玩法，從 1 個起喊。</p>
-<p>機率：別人的一顆骰子，1 算百搭時有 1/3 的機會算進去，不算百搭時是 1/6。畫面上的百分比就是這樣算的，只看得到自己的骰子。</p></div></details>`;
+<p>機率：別人的一顆骰子，1 算百搭時有 1/3 的機會算進去，不算百搭時是 1/6。畫面上的百分比就是這樣算的，只看得到自己的骰子。</p><p>小助理也一樣，只看你的骰子、全部有幾顆和大家喊過的話，看不到別人的骰子。它的建議只出現在你的畫面，蓋住骰子時會一起藏起來。它算的是機會，不保證會贏。</p></div></details>`;
 const lvSeg = (a, cur, L) => `<div class="chips">${L.map(([v, t]) => `<button data-a="${a}" data-v="${v}" class="${String(cur) === String(v) ? 'on' : ''}">${t}</button>`).join('')}</div>`;
 const lvOpts = o => `<div class="lopt"><h3>輸了怎麼算</h3>${lvSeg('lelim', +o.elim, [[0, '骰子不變，記輸幾次'], [1, '少一顆，沒骰子就出局']])}</div>
 <div class="lopt"><h3>每人幾顆</h3>${lvSeg('ldice', o.k, [3, 4, 5, 6].map(x => [x, x + ' 顆']))}</div><div class="lopt"><h3>有人喊過 1 之後</h3>${lvSeg('lkeep', +o.keep, [[0, '這一輪 1 不算百搭'], [1, '1 還是百搭']])}</div>`;
-const lvProbBox = () => `<label class="c"><input type="checkbox" data-c="lprob" ${lS().prob ? 'checked' : ''}>顯示機率</label>`;
+const lvProbBox = () => `<label class="c"><input type="checkbox" data-c="lprob" ${lS().prob ? 'checked' : ''}>顯示機率</label><label class="c"><input type="checkbox" data-c="lhelp" ${lS().help ? 'checked' : ''}>小助理</label>`;
 
 /* ---------- 畫面 ---------- */
 function liarView() {
@@ -310,7 +329,7 @@ const liarActs = {
     lv = { kind: s.kind === 'ai' ? 'ai' : 'pass', G }; lvStart(G, ri(n)); lvDeal(); $('#m').scrollTop = 0;
   },
   lquit() { lv = null; }, lpeek() { lvPeek = !lvPeek; }, lshow() { lv.hide = false; },
-  lface(v) { if (lvPick) lvPick.f = +v; }, lqty(v) { if (lvPick) lvPick.q += +v; },
+  lface(v) { if (lvPick) lvPick.f = +v; }, lpick(v, b) { lvPick = { q: +v, f: +b.dataset.s }; }, lqty(v) { if (lvPick) lvPick.q += +v; },
   lcall() {
     if (!lvPick) return; const { q, f } = lvPick;
     if (lvNet) return void lvDo(x => { if (x.G.s === 'open' && x.G.rd === lvNet.G.rd && x.G.p[x.G.by].id !== lvNet.pid) throw lvNo(`${x.G.p[x.G.by].n} 先抓了`); if (!lvMyTurn(x) || !lvLegal(x.G, q, f)) return false; lvCall(x.G, q, f); });
@@ -346,5 +365,5 @@ const liarActs = {
 function lvSet(k, v) { if (lvNet) lvDo(({ G }) => { if (G.s !== 'lobby' || G.p[0].id !== lvNet.pid) return false; G.o[k] = v; }); else lS()[k] = v; }
 function lvNetNext(stop) { const N = lvNet, r = N.ver.done && lvSettle(N.G, N.ver.dice, N.ver.bad), rd = N.G.rd; if (r) lvDo(({ G }) => { if (G.s !== 'open' || G.rd !== rd) return false; if (stop) { G.p[r.lose].l++; G.s = 'end'; } else lvAfter(G, r.lose); }); }
 function lvSit() { const N = lvNet, n = lS().nick; lvDo(({ G }) => { if (G.p.some(x => x.id === N.pid)) return false; if (G.p.length >= LVMAX) throw lvNo('房間滿了'); let m = n, i = 2; while (G.p.some(x => x.n === m)) m = n.slice(0, 7) + i++; G.p.push({ id: N.pid, n: m, k: 0, l: 0, j: G.s === 'call' || G.s === 'open' ? 1 : 0, c: null }); }); }
-const liarEdits = { lprob: e => { lS().prob = e.checked; } };
+const liarEdits = { lprob: e => { lS().prob = e.checked; }, lhelp: e => { lS().help = e.checked; } };
 document.addEventListener('input', e => { const t = e.target; if (t.id === 'lnick') lS().nick = t.value.trim().slice(0, 8); else if (t.dataset.ln) lS().names[+t.dataset.ln] = t.value.trim().slice(0, 8) || `玩家 ${+t.dataset.ln + 1}`; else return; save(); });
