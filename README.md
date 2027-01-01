@@ -5,3 +5,8 @@
 網址：https://ckboy7788.github.io/toolbox/
 
 名單和紀錄只存在使用者自己的瀏覽器，不會上傳。這個儲存庫不放任何學生資料。
+
+
+## 吹牛
+
+liar.js、liar.css；連線程式 liar-net.js 由專案檔案的 class-tools/src/liar-net.js 用 esbuild 打包（Firebase、QR Code）。骰子不寫進資料庫，開杯後才公開並核對鎖碼。房間文件在 Firestore 的 liar/{房號}。
