@@ -37,7 +37,7 @@ const fresh = () => ({
   wheelMode: 'class', lists: [{ name: '是或否', items: ['是', '否'] }, { name: '第幾組', items: ['第 1 組', '第 2 組', '第 3 組', '第 4 組', '第 5 組', '第 6 組'] }, { name: '小獎勵', items: ['加 1 分', '加 2 分', '先下課 1 分鐘', '指定下一位', '再抽一次', '全班鼓掌'] }], li: 0,
   timer: { mode: 'down', total: 300, left: 300, at: 0, run: false },
   teams: ['第 1 組', '第 2 組', '第 3 組', '第 4 組'].map(name => ({ name, s: 0 })), step: 1,
-  exam: { sub: '物理', a: '', b: '', note: '手機關機放書包' }, board: { t: '安靜自習' }, ev: { name: '學測', d: '2027-01-22' }, echo: echoFresh(), typing: typingFresh(), liar: liarFresh()
+  exam: { sub: '物理', a: '', b: '', note: '手機關機放書包' }, board: { t: '安靜自習' }, ev: { name: '學測', d: '2027-01-22' }, echo: echoFresh(), typing: typingFresh(), liar: liarFresh(), mj: mjFresh()
 });
 /* 讀取存檔或備份：缺的欄位補上預設值，格式不對就回傳 null */
 function load(o) {
@@ -50,7 +50,7 @@ function load(o) {
     r.students = (Array.isArray(c.students) ? c.students : d.students).map(s => ({ n: int(s.n, 0), name: String(s.name || '') }));
     return r;
   });
-  out.echo = { ...f.echo, ...out.echo }; out.typing = { ...f.typing, ...out.typing }; out.liar = { ...f.liar, ...out.liar };
+  out.echo = { ...f.echo, ...out.echo }; out.typing = { ...f.typing, ...out.typing }; out.liar = { ...f.liar, ...out.liar }; out.mj = { ...f.mj, ...out.mj };
   out.cur = clamp(int(out.cur, 0), 0, out.classes.length - 1);
   return out;
 }
@@ -129,6 +129,7 @@ const I = {
   board: '<path d="M5 9h54v36H5zM10 53h44"/><path d="M15 21h24M15 32h33"/><path d="M42 50h9v5h-9z" fill="currentColor"/>',
   typing: '<rect x="5" y="17" width="54" height="32" rx="4"/><path d="M13 26h2M22 26h2M31 26h2M40 26h2M49 26h2M13 34h2M22 34h2M31 34h2M40 34h2M49 34h2M20 42h24M32 17c0-7 8-3 8-10"/>',
   liar: '<rect x="6" y="24" width="32" height="32" rx="6"/><path d="m30 20 6-12c1-2 3-3 5-2l17 8c2 1 3 3 2 5l-8 17c-1 2-3 3-5 2l-5-2"/><g fill="currentColor" stroke="none"><circle cx="22" cy="40" r="5"/><circle cx="42" cy="15" r="2.7"/><circle cx="47" cy="22" r="2.7"/><circle cx="52" cy="29" r="2.7"/></g>',
+  mj: '<rect x="8" y="12" width="27" height="37" rx="5"/><path d="M17 23h9v9h-9zM21.500 18v23"/><path d="M41 17l13 3c2 1 3 2 3 4l-6 29c-1 2-2 3-4 3l-19-4"/><path d="m45 29-3 15"/>',
   echo: '<path d="M8 12c10-5 18-4 24 2 6-6 14-7 24-2v38c-10-5-18-4-24 2-6-6-14-7-24-2zM32 14v38"/><path d="M14 22c5-2 9-2 12 0M14 31c5-2 9-2 12 0M38 22c3-2 7-2 12 0"/><path d="m40 40 12-12 4 4-12 12-6 2z" fill="currentColor"/>'
 };
 const T = {
@@ -137,6 +138,7 @@ const T = {
   duty: ['值日打掃', '自動輪值日生和打掃工作'], exam: ['考試看板', '現在時間、剩餘時間、缺席座號'], board: ['大字板', '一句話放到最大給全班看'],
   typing: ['英打訓練', '指法、單字、短文、測速和擂台'],
   liar: ['吹牛', '骰子猜謊，對電腦或連線玩'],
+  mj: ['台灣麻將', '16 張含花含字，對電腦或連線玩'],
   echo: ['Echo 週記百匯', '挑週記主題，直接印學習單']
 };
 const cols = n => n < 5 ? n : Math.min(6, Math.ceil(n / 2));
@@ -242,6 +244,7 @@ const V = {
 
   typing: () => typingView(),
   liar: () => liarView(),
+  mj: () => mjView(),
   echo: () => echoView()
 };
 
@@ -387,10 +390,10 @@ async function checkVer() {
   } catch { /* 沒有網路就下次再看 */ }
 }
 /* 轉盤在轉、計時中、看考試看板或正在填資料時不打斷 */
-const busy = () => spinning || typingBusy() || liarBusy() || S.timer.run || cur === 'exam' || $('#dlg').open || /^(INPUT|TEXTAREA)$/.test(document.activeElement.tagName) || shown.length > 0;
+const busy = () => spinning || typingBusy() || liarBusy() || mjBusy() || S.timer.run || cur === 'exam' || $('#dlg').open || /^(INPUT|TEXTAREA)$/.test(document.activeElement.tagName) || shown.length > 0;
 function tick() {
   $('#upd').hidden = !newV || busy();
-  if (cur === 'typing') typingTick(); if (cur === 'liar') liarTick();
+  if (cur === 'typing') typingTick(); if (cur === 'liar') liarTick(); if (cur === 'mj') mjTick();
   const t = S.timer, l = tleft(), sec = t.mode === 'down' ? Math.ceil(l) : Math.floor(l), chip = $('#chip');
   if (t.run && t.mode === 'down' && l <= 0) {
     t.run = false; t.left = 0; t.end = true; save(); awake(false); bell();
@@ -525,10 +528,10 @@ const A = {
   br() { let o; try { o = load(JSON.parse($('#bi').value)); } catch { /* 下面會提示 */ } if (!o) return toast('這不是完整的備份，請重新複製一次'); const u = snap(); S = o; sheet = -1; pick = null; wheelOff(); $('#dlg').close(); toast('還原好了', u); },
   bclear() { const u = snap(); S = fresh(); sheet = -1; pick = null; wheelOff(); $('#dlg').close(); toast('全部清掉了', u); }
 };
-Object.assign(A, echoActs, typingActs, liarActs);
+Object.assign(A, echoActs, typingActs, liarActs, mjActs);
 /* 輸入欄位改變時 */
 const E = {
-  ...echoEdits, ...typingEdits, ...liarEdits,
+  ...echoEdits, ...typingEdits, ...liarEdits, ...mjEdits,
   norepeat: e => { if (spinning) return; wheelOff(); C().wheel.norepeat = e.checked; }, wcount: e => C().wheel.count = clamp(int(e.value, 1), 1, 20), gv: e => C().groups.v = clamp(int(e.value, 6), 1, 60),
   sc: e => reseat(clamp(int(e.value, 6), 1, 12), C().seats.r), sr: e => reseat(C().seats.c, clamp(int(e.value, 6), 1, 12)),
   tname: e => S.teams[+e.dataset.v].name = e.value.trim().slice(0, 12) || `第 ${+e.dataset.v + 1} 組`,
@@ -558,7 +561,7 @@ function draw() {
   $('#cls').textContent = C().name; tick(); if (cur === 'board') fit(); if (cur === 'echo') echoFit(); if (cur === 'typing') typingMount();
 }
 function route() {
-  const [h, sub = ''] = location.hash.slice(1).split('/'); echoId = sub; cur = T[h] ? h : 'home'; ty = null; pick = null; if (!spinning) wheelOff(); liarRoute(sub);
+  const [h, sub = ''] = location.hash.slice(1).split('/'); echoId = sub; cur = T[h] ? h : 'home'; ty = null; pick = null; if (!spinning) wheelOff(); liarRoute(sub); mjRoute(sub);
   head(); draw(); $('#m').scrollTop = 0; const b = $('#tray .on'); if (b) $('#tray').scrollLeft = b.offsetLeft - innerWidth / 2 + b.offsetWidth / 2;
 }
 /* iPhone 要等手指放開才准網頁出聲，所以幾種事件都要接，而且要搶在按鈕動作之前 */
