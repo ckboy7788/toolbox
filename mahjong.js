@@ -3,12 +3,12 @@
    連線時由一支手機（房主）發牌：牌牆和全部手牌只在那支手機裡；寫進資料庫的是大家都看得到的部分，
    加上各自的手牌（用只有兩支手機知道的金鑰加密）。別人按的動作也加密後寫進去，由房主照規則處理。
    房間和吹牛共用 liar/{房號} 這種文件與 liar-net.js（tx、put、read、watch、kick、qr），所以不必改資料庫規則。 */
-const mjFresh = () => ({ kind: 'ai', lv: 1, rd: 1, sp: 1, sec: 30, tip: true, nick: '' });
+const mjFresh = () => ({ kind: 'ai', lv: 1, rd: 1, sp: 1, sec: 30, tip: true, nick: '', up: false });
 const MJAI = ['電腦甲', '電腦乙', '電腦丙', '電腦丁'], MJREL = ['我', '下家', '對家', '上家'], MJSEC = [0, 20, 30, 60], MJSP = [1900, 1150, 450];
 const mS = () => S.mj;
 let mj = null;       /* 跟電腦玩的這一局：{ G, at } */
 let mjNet = null;    /* 連線房間 */
-let mjSel = null, mjOldQ = '', mjDirty = false, mjWait = false, mjFreshTile = false;
+let mjSel = null, mjOldQ = '', mjDirty = false, mjWait = false, mjFreshTile = false, mjAt = 0;
 
 /* ---------- 牌面 ---------- */
 function mjFaces() {
@@ -30,9 +30,9 @@ function mjFaces() {
   const tx = (s, y, z, c) => `<text x="30" y="${y}" text-anchor="middle" font-size="${z}" font-weight="700" fill="${c}">${s}</text>`;
   const f = [...[...'一二三四五六七八九'].map(s => tx(s, 34, 34, '#17264f') + tx('萬', 69, 34, R)), ...pin, ...sou, ...[...'東南西北'].map(s => tx(s, 54, 48, '#17264f')), tx('中', 54, 48, R), tx('發', 54, 48, G), `<rect x="11" y="12" width="38" height="52" rx="3" fill="none" stroke="${B}" stroke-width="4"/><rect x="18" y="19" width="24" height="38" rx="2" fill="none" stroke="${B}" stroke-width="2"/>`,
     ...[...'春夏秋冬梅蘭菊竹'].map((s, i) => { const c = i < 4 ? R : B, k = i < 4 ? '#e08a2c' : '#7a4fb0'; return `<g fill="${k}">${[0, 72, 144, 216, 288].map(a => `<circle cx="44" cy="10" r="4.4" transform="rotate(${a} 44 16)"/>`).join('')}</g><circle cx="44" cy="16" r="3.4" fill="#fff3b0"/><text x="14" y="23" text-anchor="middle" font-size="20" font-weight="700" fill="${c}">${i % 4 + 1}</text>` + tx(s, 66, 40, c); })];
-  const d = document.createElement('div'); d.id = 'mjfaces'; d.innerHTML = `<svg width="0" height="0" aria-hidden="true">${f.map((s, i) => `<symbol id="mt${i}" viewBox="0 0 60 80"><rect x="1" y="1" width="58" height="78" rx="8" fill="#14743a"/><rect x="1" y="1" width="58" height="73" rx="8" fill="#fffdf2" stroke="#17291f" stroke-width="1.5"/>${s}</symbol>`).join('')}<symbol id="mtb" viewBox="0 0 60 80"><rect x="1" y="1" width="58" height="78" rx="8" fill="#fffdf2"/><rect x="1" y="1" width="58" height="72" rx="8" fill="#1c8a4a" stroke="#17291f" stroke-width="1.5"/><path d="M12 12h36v50H12z" fill="none" stroke="#7ccf9a" stroke-width="2"/></symbol></svg>`; document.body.append(d);
+  const d = document.createElement('div'); d.id = 'mjfaces'; d.innerHTML = `<svg width="0" height="0" aria-hidden="true"><defs><linearGradient id="mtg" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#fffffb"/><stop offset=".7" stop-color="#fdf8e6"/><stop offset="1" stop-color="#efe5c8"/></linearGradient></defs>${f.map((s, i) => `<symbol id="mt${i}" viewBox="0 0 60 88"><rect x=".5" y="6" width="59" height="81.5" rx="8" fill="#b9781f"/><rect x=".5" y="4" width="59" height="78" rx="8" fill="#cfc3a2"/><rect x=".5" y=".5" width="59" height="75.500" rx="8" fill="url(#mtg)" stroke="#8d8468" stroke-width="1"/>${s}</symbol>`).join('')}<symbol id="mtb" viewBox="0 0 60 88"><rect x=".5" y="6" width="59" height="81.5" rx="8" fill="#a99f82"/><rect x=".5" y="4" width="59" height="78" rx="8" fill="#f2ead0"/><rect x=".5" y=".5" width="59" height="75.500" rx="8" fill="#dd9c38" stroke="#8a5713" stroke-width="1"/><path d="M15 1v74M30 1v74M45 1v74" stroke="#c07f20" stroke-width="2"/><path d="M6 8h48" stroke="#f6cb7d" stroke-width="3" stroke-linecap="round"/></symbol></svg>`; document.body.append(d);
 }
-const mjTile = (t, c = '') => `<svg class="mt ${c}" viewBox="0 0 60 80" role="img" aria-label="${t < 0 ? '蓋著的牌' : MJNAME[t]}"><use href="#mt${t < 0 ? 'b' : t}"/></svg>`;
+const mjTile = (t, c = '') => `<svg class="mt ${c}" viewBox="0 0 60 88" role="img" aria-label="${t < 0 ? '蓋著的牌' : MJNAME[t]}"><use href="#mt${t < 0 ? 'b' : t}"/></svg>`;
 const mjTiles = (a, c) => a.map(t => mjTile(t, c)).join('');
 /* 吃碰槓：拿來的那張放中間；暗槓別人看是蓋著的 */
 const mjMeld = m => { const t = mjMt(m); if (m[0] === 'a') return `<span class="mm">${mjTile(-1)}${t.length ? mjTile(t[0]) + mjTile(t[0]) : mjTile(-1) + mjTile(-1)}${mjTile(-1)}</span>`; if (m[0] === 'c') return `<span class="mm">${mjTiles([t[1], t[0], t[2]])}</span>`; return `<span class="mm">${mjTiles(t)}</span>`; };
@@ -47,7 +47,7 @@ const mjName = (P, j, i) => j === i ? '我' : P.p[j].n;
 const mjCan = V => { const N = mjNet; return V.me && V.me.op && !(N && N.pend && N.pend.q === V.P.q) ? V.me.op : null; };
 /* 牌局有變化時出聲 */
 function mjSound(V) {
-  const P = V.P, q = [P.id, P.e, P.hn, P.q].join(), o = mjCan(V); if (q === mjOldQ) return; const first = !mjOldQ; mjOldQ = q; mjSel = null; mjFreshTile = P.s === 'turn' && P.t === V.i; if (first) return;
+  const P = V.P, q = [P.id, P.e, P.hn, P.q].join(), o = mjCan(V); if (q === mjOldQ) return; const first = !mjOldQ; mjOldQ = q; mjAt = first ? 0 : Date.now(); mjSel = null; mjFreshTile = P.s === 'turn' && P.t === V.i; if (first) return;
   if (P.s === 'end') { if (P.ev && P.ev[0] === '胡') P.res.w.some(w => w.i === V.i) ? ding() : [330, 262].forEach((f, i) => beep(f, i * .16, .3, .25, 'triangle')); else beep(300, 0, .4, .2, 'triangle'); return; }
   if (P.ev && P.s === 'turn') { clack(.3); setTimeout(() => clack(.7), 90); } else if (P.last || P.s === 'turn') clack(.8);
   if (o && (P.s === 'claim' || (mjNet && P.t === V.i))) { beep(P.s === 'claim' ? 880 : 660, .06, .14); if (navigator.vibrate) navigator.vibrate(P.s === 'claim' ? 90 : 40); }
@@ -59,50 +59,54 @@ const mjSeg = (a, cur, L) => `<div class="chips">${L.map(([v, t]) => `<button da
 const mjTipBox = () => `<label class="c"><input type="checkbox" data-c="mjtip" ${mS().tip ? 'checked' : ''}>提示聽牌</label>`;
 const mjRdSeg = v => `<div class="lopt"><h3>打多久</h3>${mjSeg('mjrd', v, [[1, '一圈'], [2, '兩圈'], [4, '一將（四圈）']])}</div>`, mjLvSeg = v => `<div class="lopt"><h3>電腦的程度</h3>${mjSeg('mjlv', v, [[0, '簡單'], [1, '普通'], [2, '厲害']])}</div>`, mjSpSeg = v => `<div class="lopt"><h3>電腦出牌的速度</h3>${mjSeg('mjsp', v, [[0, '慢'], [1, '普通'], [2, '快']])}</div>`, mjSecSeg = v => `<div class="lopt"><h3>每一手限時</h3>${mjSeg('mjsec', v, MJSEC.map(x => [x, x ? x + ' 秒' : '不限時']))}</div>`;
 function mjView() {
-  const on = !!mj || !!(mjNet && mjNet.P && mjNet.st === 'ok' && mjNet.P.s !== 'lobby'); document.body.classList.toggle('mjon', on);
-  if (mjNet && !on) return `<div class="t mj">${mjNetView()}</div>`; if (on) return `<div class="mj mjtab ${mjTight() ? 'tight' : ''}">${mjTable(mjV())}</div>`;
+  const on = !!mj || !!(mjNet && mjNet.P && mjNet.st === 'ok' && mjNet.P.s !== 'lobby'), tall = innerHeight > innerWidth, rot = on && tall && innerWidth < 600 && !mS().up; document.body.classList.toggle('mjon', on); document.body.classList.toggle('mjrot', rot); if (rot && !mS().told) { mS().told = true; setTimeout(() => toast('手機轉橫來玩；選單可改直放'), 300); }
+  if (mjNet && !on) return `<div class="t mj">${mjNetView()}</div>`; if (on) return `<div class="mjs ${rot ? 'rot' : tall ? 'up' : ''}"><div class="mg">${mjTable(mjV())}</div></div>`;
   const s = mS(), sv = mjSaved(), st = mjStore();
   return `<div class="t mj"><h1>台灣麻將</h1><p>16 張，有花牌和字牌，一共 144 張。</p>${mjSeg('mjkind', s.kind, [['ai', '跟電腦玩'], ['net', '連線，各用各的手機']])}
   ${s.kind === 'net' ? `${st.code ? `<button class="go" data-a="mjback">回到房間 ${st.code}</button>` : ''}<label class="lnick">你的綽號（不要用真名）<input id="mjnick" maxlength="8" value="${esc(s.nick || S.liar.nick)}" autocomplete="off" placeholder="最多 8 個字"></label>
     <div class="ljoin"><section><h3>我來開房間</h3><button class="go" data-a="mjnew" ${mjWait ? 'disabled' : ''}>開新房間</button></section><form data-a="mjjoin"><h3>加入別人的房間</h3><div class="row"><input id="mjcode" inputmode="numeric" maxlength="5" autocomplete="off" placeholder="5 位數房號" aria-label="房號"><button class="go">加入</button></div></form></div><small>1 到 4 人，缺的人由電腦補。</small>`
     : `${sv ? '<button class="go" data-a="mjcont">繼續上次那一局</button>' : ''}${mjLvSeg(s.lv)}${mjRdSeg(s.rd)}${mjSpSeg(s.sp)}<div class="row"><button class="${sv ? '' : 'go'}" data-a="mjgo">${sv ? '重新開始' : '開始'}</button>${mjTipBox()}</div>`}${mjRules()}</div>`;
 }
-const mjTight = () => { const V = mjV(); return V && V.P.p.filter(p => p.d.length + p.f.length + p.m.length * 3.4 > 15).length > 1; };
-function mjPanel(V, j) {
-  const { P, i } = V, p = P.p[j], r = (j - Math.max(0, i) + 4) % 4, last = P.last && P.last[1] === j && !P.last[2], d = mjArr(p.d), now = P.s === 'turn' && P.t === j, seat = (j - P.dl + 4) % 4;
-  return `<section class="mp r${r} ${now ? 'now' : ''}"><div class="mi"><b class="mw ${seat ? '' : 'dl'}">${MJW[seat]}</b><b class="mn">${esc(i < 0 || r || p.n === '我' ? p.n : p.n + '（我）')}</b><small>${i < 0 || !r ? '' : MJREL[r]}${seat ? '' : `${r && i >= 0 ? '・' : ''}莊${P.ln ? '連' + P.ln : ''}`}</small><span class="ms">${mjNum(p.s)} 分</span>${r || i < 0 ? `<small>手牌 ${p.c}</small>` : ''}${p.au ? '<small class="au">代打中</small>' : ''}${P.ev && P.ev[1] === j ? `<em>${esc(P.ev[0])}！</em>` : ''}</div>
-  <div class="mr">${p.f || p.m.length ? `<div class="mo">${p.f ? `<span class="mm fl">${mjTiles(mjArr(p.f))}</span>` : ''}${(r || !V.me ? p.m : V.me.m).map(mjMeld).join('')}</div>` : ''}<div class="md">${d.map((t, k) => mjTile(t, last && k === d.length - 1 ? 'new' : '')).join('')}</div></div></section>`;
+/* 四家的頭像，自己畫的 */
+const MJFACE = ['<path d="M10 22 13 5l12 9M54 22 51 5 39 14" fill="#e9963e"/><circle cx="32" cy="34" r="23" fill="#f2a84f"/><path d="M32 14v9M24 15v6M40 15v6" stroke="#c26d1a" stroke-width="3"/>', '<circle cx="13" cy="15" r="9" fill="#8a5a3a"/><circle cx="51" cy="15" r="9" fill="#8a5a3a"/><circle cx="32" cy="34" r="23" fill="#a46e49"/><ellipse cx="32" cy="43" rx="11" ry="8" fill="#ecd0ae"/>', '<path d="M22 20C14 4 17-2 22 1s7 10 7 18M42 20C50 4 47-2 42 1s-7 10-7 18" fill="#f3dfe6" stroke="#d9a9b9" stroke-width="2"/><circle cx="32" cy="36" r="22" fill="#fff3f6"/>', '<circle cx="32" cy="34" r="23" fill="#f4f4ee"/><circle cx="14" cy="14" r="8" fill="#2b2f33"/><circle cx="50" cy="14" r="8" fill="#2b2f33"/><ellipse cx="22" cy="32" rx="8" ry="9" fill="#2b2f33"/><ellipse cx="42" cy="32" rx="8" ry="9" fill="#2b2f33"/>'];
+const mjFace = j => `<svg class="mav" viewBox="-2 -2 68 68" aria-hidden="true">${MJFACE[j]}<g fill="${j === 3 ? '#fff' : '#2a1a10'}"><circle cx="23" cy="32" r="3.2"/><circle cx="41" cy="32" r="3.2"/></g><path d="M27 44q5 5 10 0" fill="none" stroke="#2a1a10" stroke-width="2.5" stroke-linecap="round"/><ellipse cx="32" cy="40" rx="3" ry="2.200" fill="#2a1a10"/></svg>`;
+const mjWho = (V, j, r) => { const { P, i } = V, p = P.p[j], w = (j - P.dl + 4) % 4; return `<div class="mi ${P.s === 'turn' && P.t === j ? 'now' : ''}">${mjFace(j)}<div><b class="mn">${esc(p.n)}</b><span><i class="mw ${w ? '' : 'dl'}">${w ? MJW[w] : '莊'}</i>${!w && P.ln ? `連${P.ln} ` : ''}${mjNum(p.s)} 分</span>${p.au ? '<small class="au">代打中</small>' : ''}</div></div>`; };
+/* 吃碰槓胡的大字：照「已經過了多久」接著播，重畫也不會從頭來 */
+const mjFx = (V, j) => { const e = V.P.ev, t = Date.now() - mjAt; return e && e[1] === j && t < 1300 ? `<em class="fx" style="animation-delay:-${t}ms">${esc(e[0] === '花' ? '補花' : e[0])}</em>` : ''; };
+function mjZone(V, j, r) {
+  const p = V.P.p[j], n = p.c; return `<section class="mz z${r}">${mjWho(V, j, r)}${p.f ? `<div class="mm fl">${mjTiles(mjArr(p.f))}</div>` : ''}<div class="mo">${p.m.map(mjMeld).join('')}<span class="bk" aria-label="手牌 ${n} 張">${'<i></i>'.repeat(n)}</span></div>${mjFx(V, j)}</section>`;
+}
+function mjRiver(V, j, r) {
+  const d = mjArr(V.P.p[j].d), L = V.P.last, last = L && L[1] === j && !L[2]; return `<div class="md v${r}">${d.map((t, k) => mjTile(t, last && k === d.length - 1 ? 'new' + (Date.now() - mjAt < 300 ? ' fall' : '') : '')).join('')}</div>`;
 }
 function mjTable(V) {
-  const { P, i } = V, N = mjNet; mjSound(V);
-  const top = `<div class="mtop"><button class="lite" data-a="mjquit">離開</button><b>${MJW[P.rw]}風圈</b><span>第 ${P.hn} 局</span><span>可摸 <b>${Math.max(0, P.rm - MJKEEP)}</b> 張</span>${N ? `<button class="lite" data-a="mjshare">房號 ${N.code}</button>` : ''}<button class="lite" data-a="mjhelp">規則</button></div>`;
+  const { P, i } = V; mjSound(V);
+  const top = `<div class="mtop"><button data-a="mjmenu">選單</button><small>${MJW[P.rw]}風圈<br>第 ${P.hn} 局</small></div>`;
   if (P.s === 'end') return top + mjEndView(V); if (P.s === 'over') return top + mjOverView(V);
-  const b = Math.max(0, i), seats = [1, 2, 3].map(k => mjPanel(V, (b + k) % 4)).join('');
-  return `${top}<div class="mseats">${seats}</div>${mjPanel(V, b)}<div class="mfix">${mjJoinBar(V)}${mjMine(V)}</div>`;
+  const b = Math.max(0, i), at = k => (b + k) % 4, lit = k => P.s === 'turn' && P.t === at(k) ? 'on' : '';
+  const core = `<div class="mcore">${[0, 1, 2, 3].map(k => `<i class="w${k} ${lit(k)}">${MJW[(at(k) - P.dl + 4) % 4]}</i>`).join('')}<div>剩<b>${Math.max(0, P.rm - MJKEEP)}</b></div></div>`;
+  return `<div class="mfelt"></div>${top}${[2, 3, 1].map(k => mjZone(V, at(k), k)).join('')}${[0, 1, 2, 3].map(k => mjRiver(V, at(k), k)).join('')}${core}${mjMine(V, b)}${mjFx(V, b).replace('class="fx"', 'class="fx f0"')}${mjJoinBar(V)}`;
 }
 const mjHand = me => { const a = mjArr(me.h); return me.dr >= 0 ? [...a, me.dr] : a; };
-function mjMine(V) {
-  const { P, me, i } = V; if (i < 0) return ''; if (!me) return '<div class="mact"><p>正在收自己的牌……</p></div>';
+function mjMine(V, b) {
+  const { P, me, i } = V, p = P.p[b], who = `${mjWho(V, b, 0)}${p.f ? `<div class="mm fl">${mjTiles(mjArr(p.f))}</div>` : ''}`; if (i < 0 || !me) return `<div class="mbot">${who}<p class="msay">${i < 0 ? '' : '正在收自己的牌……'}</p></div>`;
   const N = mjNet, o = mjCan(V), a = mjHand(me), mine = P.s === 'turn' && P.t === i && !!o, sent = N && N.pend && N.pend.q === P.q ? N.pend.v : null;
   if (sent && sent.a === 'out') { const k = a.lastIndexOf(sent.x); a.splice(k, 1); a.sort((x, y) => x - y); } if (mjSel !== null && (!mine || mjSel >= a.length)) mjSel = null;
   const tip = mS().tip, seen = mjSeen(P, me, i), W = k => { const h = a.slice(); h.splice(k, 1); return mjWaits(h, me.m); }, cache = {}, ready = k => tip && mine ? cache[a[k]] || (cache[a[k]] = W(k)) : [];
-  const show = (w, t) => w.length ? `<p class="mwait">${t} ${w.map(x => `<span>${mjTile(x)}<small>${4 - seen[x]} 張</small></span>`).join('')}</p>` : '';
-  let info = ''; if (tip) { if (mine && mjSel !== null) info = show(ready(mjSel), '打這張就聽'); else if (!mine && !sent) info = show(mjWaits(a, me.m), '聽'); if (!mine && me.sk && info) info += '<p class="mnote">過水：自己打下一張牌之前，不能胡別人的牌</p>'; }
-  const B = []; let say;
-  if (P.p[i].au && N) { say = '電腦正在幫你打'; B.push('<button class="go" data-a="mjhere">我回來了</button>'); }
+  const show = (w, t) => w.length ? `<p class="mwait">${t}${w.map(x => `<span>${mjTile(x)}<small>${4 - seen[x]}</small></span>`).join('')}</p>` : '';
+  let info = ''; if (tip) { if (mine && mjSel !== null) info = show(ready(mjSel), '打這張，聽'); else if (!mine && !sent) info = show(mjWaits(a, me.m), me.sk ? '過水，聽' : '聽'); }
+  const B = [], coin = (v, t, c = '', x, tl = '') => B.push(`<button class="coin ${c}" data-a="mjdo" data-v="${v}" ${x === undefined ? '' : `data-s="${x}"`} ${tl ? `aria-label="${t} ${[].concat(tl).map(y => MJNAME[y]).join('')}"` : ''}>${tl ? `<span class="mm">${[].concat(tl).map(y => mjTile(y, P.last && y === P.last[0] && tl.length ? 'got' : '')).join('')}</span>` : ''}<b>${t}</b></button>`); let say = '';
+  if (p.au && N) { say = '電腦正在幫你打'; B.push('<button class="go" data-a="mjhere">我回來了</button>'); }
   else if (mine) {
-    say = mjSel !== null ? (tip && ready(mjSel).length ? '' : '再點一次同一張，或按「打出」') : '輪到你，選一張牌打出';
-    if (o.hu) B.push('<button class="go hu" data-a="mjdo" data-v="hu">自摸</button>'); for (const t of o.gang || []) B.push(`<button class="go" data-a="mjdo" data-v="gang" data-s="${t}">槓 ${mjTile(t)}</button>`);
-    B.push(`<button class="go" data-a="mjout" ${mjSel === null ? 'disabled' : ''}>打出${mjSel !== null ? ' ' + mjTile(a[mjSel]) : ''}</button>`);
+    if (!info) say = mjSel !== null ? '再點一次就打出' : '輪到你，選一張牌';
+    for (const t of o.gang || []) coin('gang', '槓', '', t, t); if (o.hu) coin('hu', '自摸', 'hu'); if (mjSel !== null) B.push('<button class="coin" data-a="mjout"><b>打</b></button>');
   } else if (o && P.last) {
-    const [t, w, rob] = P.last; say = `${esc(mjName(P, w, i))} ${rob ? '加槓' : '打'} ${mjTile(t)}`;
-    if (o.hu) B.push('<button class="go hu" data-a="mjdo" data-v="hu">胡</button>'); if (o.pon) B.push('<button class="go" data-a="mjdo" data-v="pon">碰</button>'); if (o.gang) B.push(`<button class="go" data-a="mjdo" data-v="gang" data-s="${t}">槓</button>`);
-    for (const x of o.chi || []) B.push(`<button class="go" data-a="mjdo" data-v="chi" data-s="${x}" aria-label="吃 ${[x, x + 1, x + 2].map(y => MJNAME[y]).join('')}">吃 ${[x, x + 1, x + 2].map(y => mjTile(y, y === t ? 'got' : '')).join('')}</button>`);
-    B.push('<button class="go no" data-a="mjdo" data-v="pass">過</button>');
-  } else say = P.s === 'claim' ? '等大家決定要不要這張……' : P.t === i ? '送出中……' : `等 ${esc(mjName(P, P.t, i))} 出牌……`;
+    for (const x of o.chi || []) coin('chi', '吃', '', x, [x, x + 1, x + 2]); if (o.pon) coin('pon', '碰'); if (o.gang) coin('gang', '槓', '', P.last[0]); if (o.hu) coin('hu', '胡', 'hu'); coin('pass', '過', 'no');
+  } else if (!info) say = P.s === 'claim' ? '等大家決定……' : P.t === i ? '送出中……' : '';
+  const ask = o && P.s === 'claim' && P.last ? `<div class="mask"><small>${esc(mjName(P, P.last[1], i))}${P.last[2] ? '加槓' : '打'}</small>${mjTile(P.last[0])}</div>` : '';
   const dr = me.dr >= 0 && !sent, fresh = mjFreshTile; mjFreshTile = false;
-  return `<div class="mact">${mjClock(V)}${say ? `<p>${say}</p>` : ''}${info}${B.length ? `<div class="mbtn">${B.join('')}</div>` : ''}</div>
-  <div class="mh ${mine ? 'mine' : ''}">${a.map((t, k) => `<button data-a="mjtap" data-v="${k}" class="${mjSel === k ? 'sel' : ''} ${dr && k === a.length - 1 ? 'dr' + (fresh ? ' in' : '') : ''}" ${mine ? '' : 'tabindex="-1"'} aria-label="${MJNAME[t]}">${mjTile(t)}${ready(k).length ? '<i>聽</i>' : ''}</button>`).join('')}</div>`;
+  return `<div class="mbot">${who}<div class="msay">${mjClock(V)}${say ? `<p>${say}</p>` : ''}${info}</div>${B.length ? `<div class="mbtn">${ask}${B.join('')}</div>` : ''}</div>
+  <div class="mrow"><div class="mym">${me.m.map(mjMeld).join('')}</div><div class="mh ${mine ? 'mine' : ''}">${a.map((t, k) => `<button data-a="mjtap" data-v="${k}" class="${mjSel === k ? 'sel' : ''} ${dr && k === a.length - 1 ? 'dr' + (fresh ? ' in' : '') : ''}" ${mine ? '' : 'tabindex="-1"'} aria-label="${MJNAME[t]}">${mjTile(t)}${ready(k).length ? '<i>聽</i>' : ''}</button>`).join('')}</div></div>`;
 }
 function mjResult(V) {
   const { P, i } = V, r = P.res, me = j => esc(mjName(P, j, i));
@@ -115,8 +119,8 @@ function mjResult(V) {
 }
 function mjEndView(V) {
   const { P, i } = V, r = P.res, N = mjNet, sent = N && N.pend && N.pend.q === P.q;
-  return `<div class="mend">${mjResult(V)}<table class="lrank"><tbody>${P.p.map((p, j) => `<tr><td>${MJW[(j - P.dl + 4) % 4]}　${esc(mjName(P, j, i))}</td><td class="n ${r.gain[j] > 0 ? 'up' : ''}">${r.gain[j] > 0 ? '＋' : r.gain[j] < 0 ? '−' : ''}${Math.abs(r.gain[j])}</td><td class="n">${mjNum(p.s)} 分</td></tr>`).join('')}</tbody></table>
-  <div class="row lfoot">${i < 0 ? '' : `<button class="go" data-a="mjnext" ${sent ? 'disabled' : ''}>${sent ? '等房主發牌……' : '下一局'}</button>`}</div><details><summary>看大家的牌</summary><div>${P.p.map((p, j) => `<p><b>${esc(mjName(P, j, i))}</b></p><div class="mwin">${p.m.map(mjMeld).join('')}<span class="mm">${mjTiles(mjArr(r.h[j]))}</span></div>`).join('')}</div></details>${mjJoinBar(V)}</div>`;
+  return `<div class="mend"><div class="mres">${mjResult(V)}</div><div class="msc"><table class="lrank"><tbody>${P.p.map((p, j) => `<tr><td>${MJW[(j - P.dl + 4) % 4]}　${esc(mjName(P, j, i))}</td><td class="n ${r.gain[j] > 0 ? 'up' : ''}">${r.gain[j] > 0 ? '＋' : r.gain[j] < 0 ? '−' : ''}${Math.abs(r.gain[j])}</td><td class="n">${mjNum(p.s)} 分</td></tr>`).join('')}</tbody></table>
+  <div class="row lfoot">${i < 0 ? '' : `<button class="go" data-a="mjnext" ${sent ? 'disabled' : ''}>${sent ? '等房主發牌……' : '下一局'}</button>`}</div></div><details><summary>看大家的牌</summary><div>${P.p.map((p, j) => `<p><b>${esc(mjName(P, j, i))}</b></p><div class="mwin">${p.m.map(mjMeld).join('')}<span class="mm">${mjTiles(mjArr(r.h[j]))}</span></div>`).join('')}</div></details>${mjJoinBar(V)}</div>`;
 }
 function mjOverView(V) {
   const { P, i } = V, a = P.p.map((p, j) => [p.s, j]).sort((x, y) => y[0] - x[0]), N = mjNet;
@@ -130,6 +134,8 @@ const mjRuleText = () => `<p>萬、筒、條各 1 到 9，東南西北中發白�
 <table class="mrt"><tbody>${[['1 台', '莊家、門清、自摸、獨聽（只聽一種牌）、圈風、門風、紅中、青發、白板（各一組）、正花（自己門風的花：東春梅、南夏蘭、西秋菊、北冬竹）、搶槓、槓上開花（槓或補花後補到的牌胡）、海底撈月、河底撈魚、半求人'], ['2 台', '平胡、全求人、三暗刻、花槓（同一組四張花，正花不再另外算）'], ['3 台', '門清自摸（已經含門清和自摸）'], ['4 台', '碰碰胡、混一色、小三元'], ['5 台', '四暗刻'], ['8 台', '清一色、大三元、小四喜、五暗刻、人胡、八仙過海、七搶一'], ['16 台', '字一色、大四喜、地胡'], ['24 台', '天胡']].map(([a, b]) => `<tr><th>${a}</th><td>${b}</td></tr>`).join('')}</tbody></table>
 <p>連莊拉莊：連 1 拉 1 共 3 台，連 2 拉 2 共 5 台，每多連一次加 2 台，只和莊家算。平胡要五組都是連續的、沒有字牌和花牌、聽兩頭，而且是別人打的。大小三元不再另算中發白；大四喜不再另算圈風、門風，小四喜可以另算。</p>
 <p>台數各地算法不同，這裡用的是常見的一種。沒有採用報聽、天聽、地聽。</p>`;
+
+addEventListener('resize', () => { if (cur === 'mj' && (mj || mjNet)) mjRedraw(); });
 
 /* ---------- 跟電腦玩 ---------- */
 const MJGAME = 'ck-mj-game';
@@ -359,7 +365,7 @@ const mjNetActs = {
 let mjAuto = false; /* 打房號進來的人，連上就直接入座 */
 /* 換頁或網址改變時 */
 function mjRoute(sub) {
-  mjDirty = false; if (cur !== 'mj') { document.body.classList.remove('mjon'); mj = null; mjLeave(); return; }
+  mjDirty = false; if (cur !== 'mj') { document.body.classList.remove('mjon', 'mjrot'); mj = null; mjLeave(); return; }
   if (!$('#mjfaces')) mjFaces(); const c = /^[1-9]\d{4}$/.test(sub) ? sub : '';
   if (c) { mj = null; mS().kind = 'net'; if (!mjNet || mjNet.code !== c) mjEnter(c); } else mjLeave();
 }
@@ -370,8 +376,10 @@ const mjActs = {
   mjout() { const V = mjV(); if (V && V.me && mjSel !== null) { const t = mjHand(V.me)[mjSel]; if (t !== undefined) mjDo({ a: 'out', x: t }); } },
   mjdo(v, b) { mjDo({ a: v, ...(b.dataset.s !== undefined ? { x: +b.dataset.s } : {}) }); },
   mjnext() { if (mj) { mjNext(mj.G); mj.at = Date.now() + 1500; mjKeep(); } else if (mjNet && mjNet.P) mjSend({ t: 'next', q: mjNet.P.q }); $('#m').scrollTop = 0; },
-  mjhelp() { dlg(`<div><h2>規則和台數</h2><div class="lrule mdl">${mjRuleText()}</div><div class="row"><button class="go" data-a="dclose">關閉</button></div></div>`); },
-  mjquit() { if (mj) { mj = null; mjOldQ = ''; } else mjAskLeave(); },
+  mjhelp() { dlg(`<div><h2>規則和台數</h2><div class="lrule mdl">${mjRuleText()}</div><div class="row mstk"><button class="go" data-a="dclose">關閉</button></div></div>`); },
+  mjturn() { mS().up = !mS().up; $('#dlg').close(); }, mjquiet() { S.mute = !S.mute; head(); mjActs.mjmenu(); }, mjtip2() { mS().tip = !mS().tip; mjActs.mjmenu(); },
+  mjmenu() { const N = mjNet, tall = innerHeight > innerWidth && innerWidth < 600; dlg(`<div><h2>選單</h2><div class="mmenu">${tall ? `<button data-a="mjturn">牌桌改成${mS().up ? '橫放' : '直放'}</button>` : ''}<button data-a="mjquiet">聲音：${S.mute ? '關' : '開'}</button><button data-a="mjtip2">提示聽牌：${mS().tip ? '開' : '關'}</button><button data-a="mjhelp">規則和台數</button>${N ? `<button data-a="mjshare">房號 ${N.code}，邀人加入</button>` : ''}<button data-a="mjquit">離開牌桌</button><button class="go" data-a="dclose">繼續打</button></div></div>`); },
+  mjquit() { if ($('#dlg').open) $('#dlg').close(); if (mj) { mj = null; mjOldQ = ''; } else mjAskLeave(); },
   ...mjNetActs
 };
 const mjEdits = { mjtip(e) { mS().tip = e.checked; } };
