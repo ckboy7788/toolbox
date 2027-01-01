@@ -273,7 +273,7 @@ async function mjPush(N = mjNet) {
     try {
       const g = JSON.stringify(mjPub(G)), r = {}, live = G.s === 'turn' || G.s === 'claim';
       for (const [i, p] of G.p.entries()) if (live && p.id && p.id !== N.pid && p.k) r[p.id] = await mjEnc(p.k, mjPriv(G, i));
-      let lost = false; await N.L.tx(N.code, d => {
+      let lost = false; await N.L.tx(N.code, d => { if (!N.host) return null; /* 已經離開，不要蓋掉離開後寫的內容 */
         const o = d && mjClean(d.g); lost = !!o && o.id === G.id && o.h !== N.pid && o.e > G.e; if (lost) return null;
         const c = {}, all = mjMap(d && d.c); for (const k in all) if (G.p.some(p => p.id === k) || N.done[k] !== all[k]) c[k] = all[k]; return { g, c: Object.keys(c).length > 11 ? {} : c, r, v: (int(d && d.v, 0) + 1) % 1e9 };
       });
