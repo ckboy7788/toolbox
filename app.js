@@ -145,6 +145,8 @@ const T = {
   chess: ['棋藝館', '五子棋、圍棋、象棋、西洋棋'],
   echo: ['Echo 週記百匯', '挑週記主題，直接印學習單']
 };
+/* 首頁分區：列在 FUN 的放休閒區，其他新工具自動進課堂區 */
+const FUN = ['liar', 'mj', 'fish', 'chess'], ZONE = [['課堂區', Object.keys(T).filter(k => !FUN.includes(k))], ['休閒區', FUN.filter(k => T[k])]];
 const cols = n => n < 5 ? n : Math.min(6, Math.ceil(n / 2));
 let cur = 'home', shown = [], pick = null, spinning = false, R = 0, seatMode = 'swap', flip = false, sheet = -1, undoBtn = null;
 
@@ -152,7 +154,7 @@ let cur = 'home', shown = [], pick = null, spinning = false, R = 0, seatMode = '
 const V = {
   home() {
     const d = new Date(), i = n => `<i>${n}</i>`, du = dutyOn(today()), left = S.ev.d ? until(S.ev.d) : -1;
-    return `<div class="home"><div class="tools">${Object.keys(T).map((k, j) => `<button data-a="go" data-v="${k}"><svg viewBox="0 0 64 64" aria-hidden="true" style="color:${COL[j % 6]}">${I[k]}</svg><span><b>${T[k][0]}</b><span>${T[k][1]}</span></span></button>`).join('')}</div>
+    return `<div class="home"><div class="hareas">${ZONE.map(([z, ks], n) => `<section class="harea ha${n}"><h2>${z}</h2><div class="tools">${ks.map((k, j) => `<button data-a="go" data-v="${k}"><svg viewBox="0 0 64 64" aria-hidden="true" style="color:${COL[j % 6]}">${I[k]}</svg><span><b>${T[k][0]}</b><span>${T[k][1]}</span></span></button>`).join('')}</div></section>`).join('')}</div>
     <div class="date"><p>${i(d.getMonth() + 1)} 月 ${i(d.getDate())} 日　星期${WK[d.getDay()]}</p>
     ${left >= 0 ? `<p><button class="ev" data-a="evdlg">離${esc(S.ev.name)}還有 ${i(left)} 天</button></p>` : '<p><button class="ev" data-a="evdlg">設定倒數日</button></p>'}
     <p><button data-a="go" data-v="duty">值日生　${du ? du.map(n => i(n)).join('、') : '今天沒有'}</button></p></div></div>`;
@@ -557,7 +559,7 @@ function reseat(c, r) {
 /* ---------- 畫面更新 ---------- */
 function head() {
   $('#cls').textContent = C().name; $('#snd').textContent = S.mute ? '聲音關' : '聲音開'; $('#full').hidden = !document.fullscreenEnabled;
-  $('#tray').hidden = cur === 'home'; $('#tray').innerHTML = `<button data-a="go" data-v="home">回黑板</button>` + Object.keys(T).map(k => `<button data-a="go" data-v="${k}" class="${k === cur ? 'on' : ''}">${T[k][0]}</button>`).join('');
+  $('#tray').hidden = cur === 'home'; $('#tray').innerHTML = `<button data-a="go" data-v="home">回黑板</button>` + ZONE.flatMap(z => z[1]).map(k => `<button data-a="go" data-v="${k}" class="${k === cur ? 'on' : ''}">${T[k][0]}</button>`).join('');
 }
 function draw() {
   const m = $('#m'), top = m.scrollTop, f = document.activeElement, id = f && f.id, key = f && f.dataset && f.dataset.a && [f.dataset.a, f.dataset.v, f.dataset.s].join(), op = $('details', m) && $('details', m).open;
