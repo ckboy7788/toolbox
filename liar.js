@@ -90,22 +90,24 @@ function lvAdvise(G, own, mine) {
    和麻將同一組八位人物。人物由玩家代號算出來，所以每支手機看到的一樣；八個人以內不重複。
    說什麼只看喊過的話和輪到誰，不看骰子，所以不會洩漏誰在吹牛 */
 function lvCast(G) { const k = G.id + G.p.map(x => x.id + (x.a ?? '')).join(); if (lvCast.k === k) return lvCast.v; const u = new Set(), L = []; G.p.forEach((x, i) => { if (MJPPL[x.a] && !u.has(x.a)) { L[i] = x.a; u.add(x.a); } }); G.p.forEach((x, i) => { if (L[i] !== undefined) return; if (u.size >= MJPPL.length) u.clear(); let a = tnHash(x.id) % MJPPL.length; while (u.has(a)) a = (a + 1) % MJPPL.length; L[i] = a; u.add(a); }); lvCast.k = k; return lvCast.v = L; }
-let lvTold = '', lvSayd = null, lvIdle = '', lvTurnAt = 0, lvWinAt = 0;
+let lvTold = '', lvSayd = null, lvIdle = '', lvBoo = '', lvTurnAt = 0, lvWinAt = 0;
 const lvG = () => lv ? lv.G : lvNet && lvNet.st === 'ok' ? lvNet.G : null, lvWho = G => i => lv && lv.kind === 'ai' && !i ? '我' : G.p[i].n;
 function lvSpeak(G, i, k, n, up) { const r = tnTalk(lvCast(G)[i], k, n, up); if (r) { lvSayd = { i, t: r.t, at: Date.now(), ms: Math.max(2400, r.ms + 300) }; setTimeout(lvRedraw, 0); } }
 /* 開杯的結果：抓對了是抓的人贏，抓錯了是喊的人贏 */
-function lvShow(G, dice, bad) { if (G.s !== 'open' || !dice) return null; const r = lvSettle(G, dice, bad), w = r.lose === G.by ? G.b.w : G.by, c = lvCast(G), nm = lvWho(G), k = ['lv', G.id, G.rd, G.by].join(); return { key: k, at: lvWinAt, w: [c[w], nm(w)], l: [[c[r.lose], nm(r.lose)]], h: r.ok && r.cheat < 0 ? '抓錯了！' : '抓到了！', k: w === G.by ? 'got' : 'safe', n: tnHash(k) }; }
+function lvShow(G, dice, bad) { if (G.s !== 'open' || !dice) return null; const r = lvSettle(G, dice, bad), w = r.lose === G.by ? G.b.w : G.by, c = lvCast(G), nm = lvWho(G), k = ['lv', G.id, G.rd, G.by].join(); return { key: k, at: lvWinAt, w: [c[w], nm(w)], l: [[c[r.lose], nm(r.lose)]], h: r.ok && r.cheat < 0 ? '抓錯了！' : '抓到了！', k: w === G.by ? 'got' : 'safe', n: tnHash(k), boo: 1 }; }
 const lvNowShow = () => { const G = lvG(); return G && (lv ? lvShow(G, lv.dice, []) : lvNet.ver.done ? lvShow(G, lvNet.ver.dice, lvNet.ver.bad) : null); };
 /* 開杯動畫播完才公布輸贏 */
 function lvCheer() { lvWinAt = Date.now(); const s = lvNowShow(); if (s) tnCheer(s); }
 function lvMood() {
   const G = lvG(); if (!G || G.s === 'lobby') { lvTold = ''; return; } tnReady(lvCast(G)); const now = Date.now(), wait = lvNet && G.s === 'call' && lvMissing(lvNet).length, key = [G.id, G.rd, G.s, G.b && [G.b.q, G.b.f, G.b.w]].join(), h = tnHash(key);
   if (key !== lvTold) {
-    const first = !lvTold; lvTold = key; lvTurnAt = now; if (!first) { if (G.s === 'call' && G.b) { if (h % 10 < 7) lvSpeak(G, G.b.w, 'bid', h >> 4); } else if (G.s === 'call') { tnHush(); lvWinAt = 0; if (G.rd % 2) lvSpeak(G, G.t, 'go', h); } else if (G.s === 'open') lvSpeak(G, G.by, 'cat', h >> 4, true); else if (G.s === 'late') { const o = lvAlive(G).filter(x => x !== G.p[G.by]); if (o.length) lvSpeak(G, G.p.indexOf(o[h % o.length]), 'ha', 0, true); } }
+    const first = !lvTold; lvTold = key; lvTurnAt = now; if (!first) { if (G.s === 'call' && G.b) { if (h % 10 < 7) lvSpeak(G, G.b.w, 'bid', h >> 4); } else if (G.s === 'call') { tnHush(); lvWinAt = 0; if (G.rd % 2) lvSpeak(G, G.t, 'go', h); else tnFx(h % 2, .4); } else if (G.s === 'open') { lvSpeak(G, G.by, 'cat', h >> 4, true); tnSting('stab'); } else if (G.s === 'late') { const o = lvAlive(G).filter(x => x !== G.p[G.by]); if (o.length) lvSpeak(G, G.p.indexOf(o[h % o.length]), 'ha', 0, true); tnSting('stab'); tnFx(3 + h % 3, .7); } }
   }
   const t0 = lvNet ? (lvNet.tk === lvNet.key ? lvNet.tt : 0) : lv.mt, used = t0 && !wait ? (now - t0) / 1e3 : 0; if (wait || lvIs('roll')) lvTurnAt = now;
   /* 想太久就被別人催，每次輪到最多一句 */
   if (G.s === 'call' && !wait && lvIdle !== key && now - lvTurnAt > (G.o.sec ? G.o.sec * 450 : 12e3)) { lvIdle = key; const o = lvAlive(G).filter(x => x !== G.p[G.t] && !(lv && lv.kind === 'ai' && x === G.p[0])); if (o.length) lvSpeak(G, G.p.indexOf(o[h % o.length]), 'wait', h >> 3); }
+  /* 倒數過了六成，遠遠傳來女生的笑聲；不限時就等久一點才笑 */
+  if (G.s === 'call' && !wait && lvBoo !== key && (G.o.sec ? used > G.o.sec * .6 : now - lvTurnAt > 18e3)) { lvBoo = key; tnFx(h % 3, .7); }
   /* 音樂：平常是緊張的時鐘聲，倒數越接近結束越緊；開杯時停下來讓滾鼓上場 */
   if (G.s === 'open' && !lvWinAt) return; tnMusic('lv', G.s !== 'call' ? -1 : !G.o.sec || !used ? (G.b ? .3 : .1) : .15 + .85 * clamp(used / G.o.sec, 0, 1) ** 1.15);
 }
@@ -219,7 +221,7 @@ function lvDeal() { lv.dice = {}; lv.G.p.forEach(x => { lv.dice[x.id] = lvRollN(
 function lvShowRoll(i) { const d = lvSort(lv.dice[lv.G.p[i].id]); lv.seen[i] = 1; lvPlay('roll', d.length, d); }
 function lvRattle() { for (let i = 0; i < 7; i++) setTimeout(() => clack(.2 + i * .1), i * 75); }
 const lvSfx = ok => ok ? ding() : [330, 262].forEach((f, i) => beep(f, i * .16, .3, .25, 'triangle'));
-function lvOpenPlay(G) { lvWinAt = 0; lvMood(); lvPlay('open', lvAlive(G).length, null, lvCheer); if (lvAnim) tnSting('roll', lvAnim.ms - 250); }
+function lvOpenPlay(G) { lvWinAt = 0; lvMood(); lvPlay('open', lvAlive(G).length, null, lvCheer); if (lvAnim) { const a = lvAnim; tnSting('roll', a.ms - 250); setTimeout(() => { if (lvAnim === a) tnFx(2, .6); }, a.ms * .35); } }
 function lvTurnDone() {
   const G = lv.G; lvPick = null; lv.mt = 0; lv.at = Date.now() + 2000 + ri(1000); lv.chk = true;
   if (G.s === 'open') { lvOpenPlay(G); return; }
