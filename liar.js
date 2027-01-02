@@ -292,6 +292,7 @@ async function lvPoll(N = lvNet) {
 ['pageshow', 'online', 'focus'].forEach(k => addEventListener(k, () => lvPoll()));
 document.addEventListener('visibilitychange', () => { if (!document.hidden) lvPoll(); });
 function lvSnap(N, d, at) {
+  if (d && /^\{"bd":1,/.test(d.g)) { toast('這是棋藝館的房間'); location.hash = 'chess/' + N.code; return; }
   if (d && /^\{"mj":1,/.test(d.g)) { toast('這是麻將的房間'); location.hash = 'mj/' + N.code; return; }
   const sig = lvSig(d); N.sn = (N.sn || 0) + 1; if (sig !== N.sig) { N.sig = sig; N.pn = 0; N.pt = Date.now(); }
   const o = N.G, om = o ? N.turn : '', G = d && Date.now() - at < 12 * 36e5 ? lvClean(d.g) : null;

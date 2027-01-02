@@ -258,6 +258,7 @@ async function mjPoll(N = mjNet) {
 ['pageshow', 'online', 'focus'].forEach(k => addEventListener(k, () => mjPoll()));
 document.addEventListener('visibilitychange', () => { if (!document.hidden && mjNet) { mjPoll(); if (mjNet.st === 'ok') awake(true); } });
 function mjSnap(N, d, at) {
+  if (!N.host) { if (d && /^\{"bd":1,/.test(d.g)) { toast('這是棋藝館的房間'); location.hash = 'chess/' + N.code; return; } }
   const sig = mjSig(d); N.sn = (N.sn || 0) + 1; if (sig === N.sig) return; N.sig = sig; N.pn = 0; N.pt = Date.now();
   if (d && /"rd":\d+,"s":/.test(d.g) && !mjClean(d.g)) { const g = lvClean(d.g); if (g && g.p.length && !N.host) { toast('這是吹牛的房間'); location.hash = 'liar/' + N.code; return; } }
   const P = d && Date.now() - at < 12 * 36e5 ? mjClean(d.g) : null, c = mjMap(d && d.c);
