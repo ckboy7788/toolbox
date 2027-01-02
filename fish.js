@@ -69,9 +69,29 @@ function fShowDraw(c, v) {
     for (let i = 0; i < 28; i++) fel(c, Math.sin(i * 7.3 + t * .7) * half, -430 + (i * 53 + t * 30) % 430, 4, 4, ['#ff9ec0', '#ffe27a', '#9fe0ff'][i % 3]);
     for (let i = 0; i < 6; i++) put([3, 1, 4, 13, 9, 2][i], (i % 3 - 1) * 235 + (i > 2 ? 0 : 0), (i > 2 ? -60 : -300) - hop(b + i * .5) * .8, .8, 'happy', Math.sin(b * Math.PI + i) * .35, Math.floor(b / 2 + i) & 1 ? 1 : -1);
     put(11, Math.sin(b * .8) * 50, -182 - hop(b) * 1.1, 1.35, 'sing', Math.sin(b * Math.PI) * .22, Math.floor(b / 4) & 1 ? -1 : 1);
-    fel(c, 0, -415 + 0, 0, 0, '#fff'); cap(b < 8 ? '下班囉！' : '大家明天見！', -420);
+    fel(c, 0, -415 + 0, 0, 0, '#fff'); cap(b < 8 ? fT('下班囉！', '放學囉！') : '大家明天見！', -420);
   }
   ftx(c, '點一下跳過', 0, 62, 20, '#fff', 5);
+}
+
+/* ---------- 格物仙境的入口（網址帶 ?from=xianjing，給學生玩） ----------
+   離開鍵改成回仙境，收起紓壓模式和上下班的說法，每局結束把積分送給仙境。格式由仙境統一訂，麻將、棋類共用。 */
+const FXJ = new URLSearchParams(location.search).get('from') === 'xianjing', FORG = 'https://ckboy7788.github.io';
+const fT = (a, b) => FXJ ? b : a;
+if (FXJ) { FN[30] = '切到停不下來！'; FN[42] = '刀神！'; FTAUNT[2] = '太慢了～'; }
+function fPost(m) { if (parent !== window) try { parent.postMessage(m, FORG); } catch (e) { } }
+function fLeave() { fPost({ type: 'ck-game-exit', v: 1 }); if (parent === window) location.href = FORG + '/shiban-sect/'; }
+/* 積分 0～10：過關看每條切幾塊、扣幾顆心、第幾關；挑戰模式看分數。輸了 0 分，不到 15 秒不計 */
+function fPoint(win) {
+  const g = fg; if (!win) return 0; if (g.kind === 'end') return Math.min(10, Math.round(g.score / 350));
+  const avg = g.cuts ? (g.bits + g.cuts * 2) / g.cuts : 0;
+  return fClamp(Math.round(fClamp((avg - 4) / 4, 0, 5) + Math.max(0, 2 - g.lost) + Math.min(3, g.lv >> 2)), 1, 10);
+}
+function fSend(win) {
+  const g = fg; if (!FXJ || g.demo || g.kind === 'calm' || g.t < 15) return '';
+  const end = g.kind === 'end', m = { type: 'ck-game-score', v: 1, game: 'fish', result: win ? 'win' : 'lose', mode: 'cpu', level: Math.min(4, 1 + (end ? g.wave >> 1 : g.lv >> 2)), points: fPoint(win), raw: g.score, secs: Math.round(g.t), id: 'fish-' + Date.now().toString(36) + '-' + Math.random().toString(36).slice(2, 10) };
+  try { let a = JSON.parse(localStorage.getItem('ck-game-scores')); if (!Array.isArray(a)) a = []; a.push(m); localStorage.setItem('ck-game-scores', JSON.stringify(a.slice(-50))); } catch (e) { }
+  fPost(m); return `<p>這局積分 <b>${m.points}</b> 分</p>`;
 }
 
 /* ---------- 進出 ---------- */
@@ -109,7 +129,7 @@ const FLIFE = 12, fR = (a, b) => a + (b - a) * Math.random(), fClamp = (v, a, b)
 const fPlay = (n, ...a) => { if (fg && !fg.demo) FX[n](...a); };
 function fReset(o) { Object.assign(fg, { f: [], pc: [], gr: [], fx: [], pop: [], tr: [], q: [], t: 0, next: .5, all: 0, done: 0, hp: 5, got: 0, lost: 0, bits: 0, most: 0, cuts: 0, score: 0, wave: 0, press: 100, freeze: 0, flash: 0, ending: 0, fail: false, last: 0, paused: false, demo: false, showAt: -1, note: 0, mood: 'aim', moodT: 0, aim: null, chops: [], later: [], slowmo: 0 }, o); fg.st.clear(); }
 function fRun(mode, lv = 0) {
-  const g = fg, L = mode === 'calm' ? { t: `${pad(new Date().getHours())}:${pad(new Date().getMinutes())}`, n: '紓壓時間', w: 4, c: 0, m: 4, e: .7, g: 0, f: {} } : mode === 'end' ? { t: '18:00', n: '加班中', w: 5, c: 10, m: 4, e: 1.9, g: .7, f: { late: 2, sleep: 1, chat: 1, phone: 1, note: 1, good: 1 } } : FL[lv];
+  const g = fg, L = mode === 'calm' ? { t: `${pad(new Date().getHours())}:${pad(new Date().getMinutes())}`, n: '紓壓時間', w: 4, c: 0, m: 4, e: .7, g: 0, f: {} } : mode === 'end' ? { t: '18:00', n: fT('加班中', '挑戰中'), w: 5, c: 10, m: 4, e: 1.9, g: .7, f: { late: 2, sleep: 1, chat: 1, phone: 1, note: 1, good: 1 } } : FL[lv];
   fReset({ mode: 'play', kind: mode, lv, L }); if (mode !== 'calm') fFill();
   if (L.show !== undefined && (!fS().shows.includes(L.show) || Math.random() < .25)) g.showAt = Math.ceil(g.all / 2);
   fLow(false); fPanel(''); fHud(); $('#fhud').hidden = false; fSay(L.n);
@@ -297,14 +317,14 @@ function fWave() {
 function fClear() {
   const g = fg, s = fS(), lv = g.lv; g.mode = 'over'; g.mood = 'happy'; g.moodT = 0;
   if (g.kind === 'calm') { s.coin += g.got; save(); return fPanel(`<h2>壓力歸零，神清氣爽</h2><p class="fbig">${g.bits + g.cuts * 2} 塊</p><p>切了 ${g.cuts} 條魚，一條最多 ${g.most} 塊</p><p>得到 ${g.got} 個章，共 ${s.coin} 個</p>${fBtns([['calm', '再切一輪', 1], ['menu', '回首頁']])}`, 1); }
-  const avg = g.cuts ? (g.bits + g.cuts * 2) / g.cuts : 0, star = g.lost === 0 && avg >= 8 ? 3 : g.lost <= 2 ? 2 : 1, first = !(s.star[lv] > 0), pay = g.got + star * 3 + (first ? 8 : 0), end = lv === FL.length - 1;
+  const avg = g.cuts ? (g.bits + g.cuts * 2) / g.cuts : 0, star = g.lost === 0 && avg >= 8 ? 3 : g.lost <= 2 ? 2 : 1, first = !(s.star[lv] > 0), pay = g.got + star * 3 + (first ? 8 : 0), end = lv === FL.length - 1, pts = fSend(true);
   s.coin += pay; s.star[lv] = Math.max(s.star[lv] || 0, star); s.lv = Math.max(s.lv, Math.min(FL.length, lv + 1)); fPlay('win'); save();
-  fPanel(`<h2>${end ? '段考結束，辛苦了！' : `${fEsc(g.L.n)}　過關`}</h2><p class="fstar">${[1, 2, 3].map(i => `<i class="${i <= star ? 'on' : ''}" style="--i:${i}">優</i>`).join('')}</p><p>切了 ${g.cuts} 條，共 ${g.bits + g.cuts * 2} 塊，一條最多 ${g.most} 塊</p><p>得到 <b>${pay}</b> 個章，共 ${s.coin} 個${star < 3 ? `<br><small>${g.lost ? '不扣愛心' : '平均每條切到 8 塊'}就有三個「優」</small>` : ''}</p>${fBtns([...(end ? [] : [['play', '下一節', 1, lv + 1]]), ['play', '再玩一次', end, lv], ['menu', '回首頁']])}`, 1);
+  fPanel(`<h2>${end ? '段考結束，辛苦了！' : `${fEsc(g.L.n)}　過關`}</h2><p class="fstar">${[1, 2, 3].map(i => `<i class="${i <= star ? 'on' : ''}" style="--i:${i}">優</i>`).join('')}</p><p>切了 ${g.cuts} 條，共 ${g.bits + g.cuts * 2} 塊，一條最多 ${g.most} 塊</p><p>得到 <b>${pay}</b> 個章，共 ${s.coin} 個${star < 3 ? `<br><small>${g.lost ? '不扣愛心' : '平均每條切到 8 塊'}就有三個「優」</small>` : ''}</p>${pts}${fBtns([...(end ? [] : [['play', '下一節', 1, lv + 1]]), ['play', '再玩一次', end, lv], ['menu', '回首頁']])}`, 1);
 }
 function fOver() {
   const g = fg, s = fS(); fPlay('lose'); g.mode = 'over'; g.mood = 'sad'; g.moodT = 0; s.coin += g.got;
-  if (g.kind === 'end') { const rec = g.score > s.best; if (rec) s.best = g.score; save(); return fPanel(`<h2>下班了，辛苦了</h2><p class="fbig">${g.score} 分</p><p>${rec ? '新紀錄！' : `最佳 ${s.best} 分`}　撐到第 ${g.wave + 1} 波　一條最多 ${g.most} 塊</p><p>得到 ${g.got} 個章，共 ${s.coin} 個</p>${fBtns([['end', '再加班', 1], ['menu', '回首頁']])}`, 1); }
-  save(); fPanel(`<h2>老師累了，喝口水</h2><p>${fEsc(g.L.n)}　已經處理 ${g.done} / ${g.all} 條</p><p>得到 ${g.got} 個章，共 ${s.coin} 個</p>${fBtns([['play', '再試一次', 1, g.lv], ['calm', '先去紓壓'], ['menu', '回首頁']])}`, 1);
+  if (g.kind === 'end') { const rec = g.score > s.best; if (rec) s.best = g.score; save(); const pts = fSend(g.wave > 0); return fPanel(`<h2>${fT('下班了，辛苦了', '挑戰結束')}</h2><p class="fbig">${g.score} 分</p><p>${rec ? '新紀錄！' : `最佳 ${s.best} 分`}　撐到第 ${g.wave + 1} 波　一條最多 ${g.most} 塊</p><p>得到 ${g.got} 個章，共 ${s.coin} 個</p>${pts}${fBtns([['end', fT('再加班', '再挑戰'), 1], ['menu', '回首頁']])}`, 1); }
+  save(); const pts = fSend(false); fPanel(`<h2>${fT('老師累了，喝口水', '沒力氣了，喝口水')}</h2><p>${fEsc(g.L.n)}　已經處理 ${g.done} / ${g.all} 條</p><p>得到 ${g.got} 個章，共 ${s.coin} 個</p>${pts}${fBtns([['play', '再試一次', 1, g.lv], ...(FXJ ? [] : [['calm', '先去紓壓']]), ['menu', '回首頁']])}`, 1);
 }
 function fPause() { const g = fg; if (g.mode !== 'play' || g.show) return; g.paused = true; g.st.clear(); fPanel(`<h2>暫停</h2>${fBtns([['resume', '繼續', 1], ['again', '重來'], ['snd', S.mute ? '聲音：關' : '聲音：開'], ['menu', '回首頁']])}<p class="pc2"><small>點一下或按住劃過去切，空白鍵在滑鼠位置切。P 暫停、R 重來、M 靜音</small></p>`, 1); }
 
@@ -318,9 +338,9 @@ function fLow(v) { if (fg.low !== v) { fg.low = v; fSize(); } }
 function fMenu() {
   fLow(true);
   const s = fS(), n = Math.min(s.lv, FL.length - 1), all = s.lv >= FL.length, op = s.lv >= 4; fg.mode = 'menu';
-  fPanel(`<h1>校園切切魚</h1><p class="fsub">瞄準出手，切到就一直切！</p><div class="fbt big"><button class="go" data-f="play" data-v="${all ? FL.length - 1 : n}">${s.lv ? (all ? '再戰段考日' : `第 ${n + 1} 關　${FL[n].n}`) : '開始上班'}</button></div>
-  <div class="fbt six"><button data-f="levels">選關卡</button><button data-f="shop">文具櫃</button><button data-f="who">換老師</button><button data-f="book">魚圖鑑</button><button data-f="calm" class="calm">紓壓模式<small>不扣心，切到爽</small></button><button data-f="end" ${op ? '' : 'disabled'}>${op ? `加班模式${s.best ? `<small>${s.best} 分</small>` : ''}` : '加班模式<small>過第 4 關開放</small>'}</button></div>
-  <div class="fbt low"><button data-f="shows">表演</button><button data-f="snd">${S.mute ? '聲音：關' : '聲音：開'}</button><button data-f="home">離開</button></div>`);
+  fPanel(`<h1>校園切切魚</h1><p class="fsub">瞄準出手，切到就一直切！</p><div class="fbt big"><button class="go" data-f="play" data-v="${all ? FL.length - 1 : n}">${s.lv ? (all ? '再戰段考日' : `第 ${n + 1} 關　${FL[n].n}`) : fT('開始上班', '開始')}</button></div>
+  <div class="fbt six"><button data-f="levels">選關卡</button><button data-f="shop">文具櫃</button><button data-f="who">換老師</button><button data-f="book">魚圖鑑</button>${FXJ ? '' : '<button data-f="calm" class="calm">紓壓模式<small>不扣心，切到爽</small></button>'}<button data-f="end" ${FXJ ? 'style="grid-column:1/-1"' : ''} ${op ? '' : 'disabled'}>${op ? `${fT('加班', '挑戰')}模式${s.best ? `<small>${s.best} 分</small>` : ''}` : fT('加班', '挑戰') + '模式<small>過第 4 關開放</small>'}</button></div>
+  <div class="fbt low"><button data-f="shows">表演</button><button data-f="snd">${S.mute ? '聲音：關' : '聲音：開'}</button><button data-f="home">${fT('離開', '回仙境')}</button></div>`);
 }
 /* 小圖：畫在 canvas 再放進按鈕 */
 function fThumb(w, h, draw) { const r = 2, k = document.createElement('canvas'); k.width = w * r; k.height = h * r; const c = k.getContext('2d'); c.scale(r, r); draw(c); return k.toDataURL(); }
@@ -333,9 +353,9 @@ function fAct(a, v) {
   if (a === 'resume') { g.paused = false; g.last = 0; return fPanel(''); }
   if (a === 'again') return fRun(g.kind === 'demo' ? 'lv' : g.kind, g.lv || 0);
   if (a === 'snd') { S.mute = !S.mute; head(); return g.paused ? fPause() : fMenu(); }
-  if (a === 'home') { location.hash = 'home'; return; }
+  if (a === 'home') { if (FXJ) return fLeave(); location.hash = 'home'; return; }
   if (a === 'menu') { fDemo(); return fMenu(); }
-  if (a === 'calm') return fRun('calm'); if (a === 'end') { if (s.lv >= 4) fRun('end'); return; }
+  if (a === 'calm') return FXJ ? undefined : fRun('calm'); if (a === 'end') { if (s.lv >= 4) fRun('end'); return; }
   if (a === 'play') {
     if (v > s.lv || v >= FL.length) return; g.mode = 'menu'; const L = FL[v], k = FI[L.boss ? 'boss' : Object.keys(L.f)[0]], F = FK[k], nw = !s.seen.includes(k);
     if (!nw) return fRun('lv', v); s.seen.push(k); if (!g.demo) fDemo();
