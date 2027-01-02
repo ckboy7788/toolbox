@@ -92,7 +92,9 @@ function lvAdvise(G, own, mine) {
 function lvCast(G) { const k = G.id + G.p.map(x => x.id + (x.a ?? '')).join(); if (lvCast.k === k) return lvCast.v; const u = new Set(), L = []; G.p.forEach((x, i) => { if (MJPPL[x.a] && !u.has(x.a)) { L[i] = x.a; u.add(x.a); } }); G.p.forEach((x, i) => { if (L[i] !== undefined) return; if (u.size >= MJPPL.length) u.clear(); let a = tnHash(x.id) % MJPPL.length; while (u.has(a)) a = (a + 1) % MJPPL.length; L[i] = a; u.add(a); }); lvCast.k = k; return lvCast.v = L; }
 let lvTold = '', lvSayd = null, lvIdle = '', lvBoo = '', lvTurnAt = 0, lvWinAt = 0;
 const lvG = () => lv ? lv.G : lvNet && lvNet.st === 'ok' ? lvNet.G : null, lvWho = G => i => lv && lv.kind === 'ai' && !i ? '我' : G.p[i].n;
-function lvSpeak(G, i, k, n, up) { const r = tnTalk(lvCast(G)[i], k, n, up); if (r) { lvSayd = { i, t: r.t, at: Date.now(), ms: Math.max(2400, r.ms + 300) }; setTimeout(lvRedraw, 0); } }
+function lvSpeak(G, i, k, n, up) { const r = tnTalk(lvCast(G)[i], k, n, up); if (r) { lvSayd = { i, t: r.t, at: Date.now(), ms: Math.max(2400, r.ms + 300) }; lvPaint(i); } }
+/* 泡泡直接加到座位上，不重畫整頁，才不會讓正要按下去的按鈕落空 */
+function lvPaint(i) { $$('.lseat .tnsay').forEach(e => { e.outerHTML = ''; }); const li = $$('.lseat li')[i]; if (li && cur === 'liar') li.insertAdjacentHTML('beforeend', lvBub(i)); const q = $('.tncat q'); if (q) q.textContent = lvSayd.t; }
 /* 開杯的結果：抓對了是抓的人贏，抓錯了是喊的人贏 */
 function lvShow(G, dice, bad) { if (G.s !== 'open' || !dice) return null; const r = lvSettle(G, dice, bad), w = r.lose === G.by ? G.b.w : G.by, c = lvCast(G), nm = lvWho(G), k = ['lv', G.id, G.rd, G.by].join(); return { key: k, at: lvWinAt, w: [c[w], nm(w)], l: [[c[r.lose], nm(r.lose)]], h: r.ok && r.cheat < 0 ? '抓錯了！' : '抓到了！', k: w === G.by ? 'got' : 'safe', n: tnHash(k), boo: 1 }; }
 const lvNowShow = () => { const G = lvG(); return G && (lv ? lvShow(G, lv.dice, []) : lvNet.ver.done ? lvShow(G, lvNet.ver.dice, lvNet.ver.bad) : null); };
