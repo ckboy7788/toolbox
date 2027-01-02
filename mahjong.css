@@ -48,3 +48,4 @@
 .z3 .say,.z1 .say{top:0;translate:none}.z3 .say::before,.z1 .say::after{top:14px!important}
 .mg{--s0:var(--s)}.z3:has(.mo>:nth-child(4)) :is(.mo,.fl),.z1:has(.mo>:nth-child(4)) :is(.mo,.fl){--s:calc(var(--s0)*.86)}.z3:has(.mo>:nth-child(5)) :is(.mo,.fl),.z1:has(.mo>:nth-child(5)) :is(.mo,.fl){--s:calc(var(--s0)*.76)}.z3 .mo,.z1 .mo{max-height:calc(var(--s0)*5.4)}
 @media(prefers-reduced-motion:reduce){.hop{animation:none}}
+.xj header,.xj #tray,.xj #upd{display:none!important}.xj #m{padding-bottom:16px}.xjb{justify-content:start}.xjs{margin:0;color:#ffe27a;font-weight:700;text-align:center}
