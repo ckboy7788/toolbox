@@ -55,7 +55,7 @@ function fishBody(c, i, o = {}) {
   if (m === 'zzz') ln(`M${ex - 9} ${ey}q9 8 18 0`);
   else if (m === 'dead') ln(`M${ex - 8} ${ey - 8}l16 16m0-16l-16 16`);
   else if (m === 'hit') ln(`M${ex - 9} ${ey - 7}l14 7-14 7`);
-  else if (m === 'happy' || m === 'sing') ln(`M${ex - 9} ${ey + 3}q9-13 18 0`);
+  else if (m === 'happy' || m === 'sing' || m === 'tease') ln(`M${ex - 9} ${ey + 3}q9-13 18 0`);
   else {
     const big = m === 'scare' || m === 'wake' ? 1.3 : 1; fel(c, ex, ey, er * big, er * 1.12 * big, '#fff', 3);
     const dx = m === 'look' ? 1 : m === 'stare' ? 0 : 3.5, dy = m === 'look' ? 5 : 0, r = m === 'scare' ? 3 : 5.6; fel(c, ex + dx, ey + dy, r, r * 1.1, FINK); if (r > 4) fel(c, ex + dx + 2, ey + dy - 2.4, 2, 2, '#fff');
@@ -66,6 +66,7 @@ function fishBody(c, i, o = {}) {
   const mx = a * .84, my = b * .26;
   if (m === 'sing') { const k = 4 + 4 * Math.abs(Math.sin(t * 9)); fel(c, mx - 3, my, 5, k, '#9b2c3c', 3); }
   else if (m === 'scare' || m === 'wake') fel(c, mx - 2, my + 1, 5, 7, '#9b2c3c', 3);
+  else if (m === 'tease') { ln(`M${mx - 12} ${my - 2}q7 7 14 0`); fp(c, `M${mx - 7} ${my + 2}h9q2 13-4 13t-5-13z`, '#ff8fa0', 2.6); }
   else if (m === 'dead') { ln(`M${mx - 9} ${my + 3}q5-6 10 0`); fp(c, `M${mx - 4} ${my + 1}q7 2 4 10q-7 1-6-8z`, '#ff8fa0', 2.4); }
   else if (m === 'hit') ln(`M${mx - 11} ${my + 2}q3-5 6 0t6 0`);
   else if (m === 'eat' || (F.k === 'snack' && m === 'ok')) { fel(c, mx - 12, my + 2, 9, 8 + Math.sin(t * 22) * 1.6, F.c, 2.6); ln(`M${mx - 4} ${my}q4 3 7 0`); }

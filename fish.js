@@ -107,7 +107,7 @@ function fSize() {
 /* ---------- 一局 ---------- */
 const FLIFE = 12, fR = (a, b) => a + (b - a) * Math.random(), fClamp = (v, a, b) => Math.min(b, Math.max(a, v));
 const fPlay = (n, ...a) => { if (fg && !fg.demo) FX[n](...a); };
-function fReset(o) { Object.assign(fg, { f: [], pc: [], gr: [], fx: [], pop: [], tr: [], q: [], t: 0, next: .5, all: 0, done: 0, hp: 5, got: 0, lost: 0, bits: 0, most: 0, cuts: 0, score: 0, wave: 0, press: 100, freeze: 0, flash: 0, ending: 0, fail: false, last: 0, paused: false, demo: false, showAt: -1, note: 0, mood: 'aim', moodT: 0, aim: null, chops: [] }, o); fg.st.clear(); }
+function fReset(o) { Object.assign(fg, { f: [], pc: [], gr: [], fx: [], pop: [], tr: [], q: [], t: 0, next: .5, all: 0, done: 0, hp: 5, got: 0, lost: 0, bits: 0, most: 0, cuts: 0, score: 0, wave: 0, press: 100, freeze: 0, flash: 0, ending: 0, fail: false, last: 0, paused: false, demo: false, showAt: -1, note: 0, mood: 'aim', moodT: 0, aim: null, chops: [], later: [], slowmo: 0 }, o); fg.st.clear(); }
 function fRun(mode, lv = 0) {
   const g = fg, L = mode === 'calm' ? { t: `${pad(new Date().getHours())}:${pad(new Date().getMinutes())}`, n: '紓壓時間', w: 4, c: 0, m: 4, e: .7, g: 0, f: {} } : mode === 'end' ? { t: '18:00', n: '加班中', w: 5, c: 10, m: 4, e: 1.9, g: .7, f: { late: 2, sleep: 1, chat: 1, phone: 1, note: 1, good: 1 } } : FL[lv];
   fReset({ mode: 'play', kind: mode, lv, L }); if (mode !== 'calm') fFill();
@@ -118,7 +118,7 @@ function fFill() { const g = fg; g.q = fishList(g.L, Math.random); g.all = g.don
 function fDemo() { fReset({ kind: 'demo', demo: true, mood: 'ok', bot: 1.2, L: { ...FL[Math.min(fS().lv, FL.length - 1)], m: 3, e: 1.2, g: 0, show: undefined } }); $('#fhud').hidden = true; }
 function fSpawn(k, o = {}) {
   const g = fg, b = g.b, F = FK[FI[k]], sd = o.sd || (Math.random() < .5 ? -1 : 1), z = k === 'boss' ? 1.5 : g.kind === 'calm' ? 1.25 : 1.06;
-  const f = { k: FI[k], F, z, sd, x: sd * (g.v.x1 + 80), y: k === 'jump' ? b.y1 : o.y !== undefined ? o.y : fR(b.y0, b.y1 - 40), vx: -sd * F.v, vy: 0, dir: -sd, life: FLIFE - (g.kind === 'lv' ? g.lv * .3 : Math.min(5, g.wave * .6)), t: fR(0, 9), m: 'swim', mt: fR(1, 2.4), tired: 0, inv: 0, ch: k === 'hw' ? 2 : 1, hp: k === 'boss' ? 3 : 1, trip: 0, ok: !!F.ok };
+  const f = { k: FI[k], F, z, sd, x: sd * (g.v.x1 + 80), y: k === 'jump' ? b.y1 : o.y !== undefined ? o.y : fR(b.y0, b.y1 - 40), vx: -sd * F.v, vy: 0, dir: -sd, life: FLIFE - (g.kind === 'lv' ? g.lv * .3 : Math.min(5, g.wave * .6)), t: fR(0, 9), m: 'swim', mt: fR(1, 2.4), tired: 0, inv: 0, ch: fHard(F), dn: 0, seenAt: -9, hp: k === 'boss' ? 3 : 1, trip: 0, ok: !!F.ok };
   fWay(f); if (k === 'run') { f.y = fR(b.y0 + 30, b.y1 - 60); f.wx = -sd * (g.v.x1 + 100); f.wy = f.y; fPlay('whistle'); } if (k === 'sleep') f.mt = fR(.8, 1.6); g.f.push(f); return f;
 }
 function fWay(f) { const b = fg.b; f.wx = f.F.k === 'note' ? (f.x > 0 ? fR(b.x0, b.x0 * .4) : fR(b.x1 * .4, b.x1)) : fR(b.x0, b.x1); f.wy = fR(b.y0, b.y1); }
@@ -128,19 +128,40 @@ function fEnter(k) {
   else fSpawn(k);
 }
 const fAway = f => !f || f.dead || f.gone;
-/* 分心的時候看不到老師出手 */
-const fBlind = f => f.m === 'busy' && f.F.k !== 'dead' || f.tired > 0;
-function fDodge(f, x, y) {
-  const g = fg, b = g.b; let dx = f.x - x, dy = f.y - y; const n = Math.hypot(dx, dy) || 1; dx = dx / n || (Math.random() < .5 ? -1 : 1); dy = dy / n;
+/* 連躲幾次才喘：後面的關卡多一次 */
+const fHard = F => F.h + (fg.kind === 'lv' && fg.lv >= 7 && F.h > 1 || fg.kind === 'end' && fg.wave > 2 ? 1 : 0);
+/* 分心時反應慢，多半躲不掉；真的喘的時候一定切得到 */
+const fBlind = f => f.m === 'busy' && f.F.k !== 'dead';
+/* 閃躲的花招。刀快到了才動，所以看起來都是差一點 */
+const FTRICK = ['slip', 'slip', 'hop', 'roll', 'flat', 'round'];
+function fDodge(f, x, y, near) {
+  const g = fg, b = g.b, k = f.F.k, big = k === 'boss'; let tr = near || big ? FTRICK[ri(big ? 3 : FTRICK.length)] : 'slip';
   /* 往比較寬的那邊閃，不要卡在牆角 */
-  const a = Math.atan2(dy, dx) + fR(-.5, .5); let vx = Math.cos(a), vy = Math.sin(a); if (Math.abs(f.x + vx * 190) > b.x1) vx = -vx; if (f.y + vy * 150 < b.y0 || f.y + vy * 150 > b.y1) vy = -vy; if (Math.abs(vx) < .55) vx = (vx < 0 ? -1 : 1) * .75;
-  f.vx = vx * 760; f.vy = vy * 560; f.inv = .3; f.dash = .34; f.dir = vx < 0 ? -1 : 1; f.ch--; if (f.ch <= 0) { f.tired = f.F.k === 'boss' ? 1.3 : 1.9; f.ch = f.F.k === 'hw' ? 2 : 1; } if (f.m === 'busy') { f.m = 'swim'; f.mt = fR(2, 4); }
-  fPlay('boing'); fPop(f.F.k === 'hw' ? '我有寫！' : f.F.k === 'dead' ? '騙你的！' : '閃！', f.x, f.y - 58, '#98d7f6', 27);
+  let sx = f.x === x ? (Math.random() < .5 ? -1 : 1) : Math.sign(f.x - x), sy = f.y > y ? 1 : -1; const W = f.F.s[0] * f.z, H = f.F.s[1] * f.z; if (Math.abs(f.x + sx * W * 2) > b.x1) sx = -sx; if (f.y + sy * 120 < b.y0 || f.y + sy * 120 > b.y1) sy = -sy;
+  f.trk = tr; f.inv = .34; f.dash = .3; f.spin = 0;
+  if (tr === 'slip') { f.vx = sx * W * 11; f.vy = sy * fR(40, 190); }
+  else if (tr === 'hop') { f.vx = sx * fR(60, 200); f.vy = sy * (H + 62) * 8; }
+  else if (tr === 'roll') { f.vx = sx * W * 8.5; f.vy = -sy * 130; f.spin = .42; }
+  else if (tr === 'flat') { f.vx = sx * 90; f.vy = 0; f.flat = .42; f.inv = .42; }
+  else { /* 從刀子底下繞到另一邊 */ f.vx = (x - f.x) * 4 - sx * W * 9; f.vy = sy * 420; if (Math.abs(f.x + f.vx * .2) > b.x1) f.vx = -f.vx; }
+  if (Math.abs(f.vx) > 60) f.dir = f.vx < 0 ? -1 : 1; f.dn++; f.ch--; if (f.dn < 7) f.life += 1.3; f.fake = 0;
+  /* 躲完：沒體力就喘，不然挑釁，有時還會假裝喘 */
+  if (f.ch <= 0) { f.tired = big ? 1.3 : 2; f.ch = Math.max(1, fHard(f.F) - 1); } else if (Math.random() < (k === 'dead' ? .7 : .16)) f.fake = 1.3; else f.taunt = .95;
+  if (f.m === 'busy') { f.m = 'swim'; f.mt = fR(2, 4); }
+  const own = k === 'hw' ? ['我有寫！', '只是沒帶！', '放在家裡！', '被狗吃了！'][Math.min(3, f.dn - 1)] : k === 'dead' && f.dn === 1 ? '騙你的！' : k === 'sleep' && f.dn === 1 ? '夢遊中～' : '';
+  fPop(own || (near ? FNEAR[ri(FNEAR.length)] : '閃！'), f.x, f.y - 62, '#98d7f6', near ? 32 : 27); fPlay('boing'); fPlay('swish');
+  if (near) { g.slowmo = .16; if (g.mood !== 'happy') fMood('shock', .45); for (let i = 0; i < 4; i++) g.fx.push({ x: f.x - sx * W * .7, y: f.y, vx: -sx * fR(30, 160), vy: fR(-200, -60), l: .5, m: .5, c: f.F.c, r: 4, st: false }); }
+  if (f.taunt > 0 && !own) g.later.push({ at: g.clock + .42, f, s: FTAUNT[ri(FTAUNT.length)] });
 }
-/* 出手的瞬間，附近的魚決定躲不躲。同一刀只決定一次 */
-function fThreat(x, y, id) {
+/* 出手的瞬間，附近的魚決定躲不躲。同一劃隔一下子才會再判斷一次 */
+function fThreat(x, y, id, wait = 0) {
   const g = fg; if (g.demo) return;
-  for (const f of g.f) { if (f.dead || f.ok || f.seen === id || f.inv > 0 || Math.hypot(f.x - x, f.y - y) > f.F.s[0] * f.z + 55) continue; f.seen = id; const trick = f.F.k === 'dead' && f.m === 'busy' && g.L.g > 0; if (!trick && (fBlind(f) || Math.random() > f.F.g * g.L.g)) continue; fDodge(f, x, y); if (f.F.k === 'copy' && !fAway(f.mate)) { f.mate.seen = id; fDodge(f.mate, -x, y); } }
+  for (const f of g.f) {
+    const D = Math.hypot(f.x - x, f.y - y), W = f.F.s[0] * f.z; if (f.dead || f.ok || (f.seen === id && g.clock - f.seenAt < .4) || f.inv > 0 || D > W + 50) continue; f.seen = id; f.seenAt = g.clock;
+    const trick = f.F.k === 'dead' && f.m === 'busy' && g.L.g > 0, p = f.tired > 0 || f.dn > 7 ? 0 : f.F.g * g.L.g * (fBlind(f) ? .35 : 1); if (!trick && Math.random() > p) continue;
+    const near = D < W + 14, go = () => { if (f.dead || f.gone || f.inv > 0) return; fDodge(f, x, y, near); if (f.F.k === 'copy' && !fAway(f.mate) && !(f.mate.inv > 0) && !(f.mate.tired > 0)) { f.mate.seen = id; f.mate.seenAt = g.clock; fDodge(f.mate, -x, y); } };
+    if (wait && near) g.later.push({ at: g.clock + wait, go }); else go();
+  }
 }
 /* 線段到點最近的位置 */
 function fNear(x0, y0, x1, y1, x, y) { const dx = x1 - x0, dy = y1 - y0, l = dx * dx + dy * dy, t = l ? fClamp(((x - x0) * dx + (y - y0) * dy) / l, 0, 1) : 0; return { x: x0 + dx * t, y: y0 + dy * t }; }
@@ -193,7 +214,7 @@ function fMood(m, d = .8) { fg.mood = m; fg.moodT = d; }
 const fXY = e => ({ x: (e.clientX - fg.ox) / fg.s, y: (e.clientY - fg.oy) / fg.s });
 let fId = 1;
 /* 點一下：刀在 0.06 秒後落下，魚有機會閃 */
-function fChopAt(x, y, st) { const g = fg; fThreat(x, y, st.id); g.aim = { x, y, t: g.clock, chop: g.clock }; g.chops.push({ x, y, st, at: g.clock + .06, a: 1.57 + fR(-.45, .45) }); }
+function fChopAt(x, y, st) { const g = fg; fThreat(x, y, st.id, .03); g.aim = { x, y, t: g.clock, chop: g.clock }; g.chops.push({ x, y, st, at: g.clock + .065, a: 1.57 + fR(-.45, .45) }); }
 function fDown(e) {
   if (!fg || e.target.closest('button')) return; const g = fg; if (g.show) { if (g.show.t > .6) fShowEnd(); return; } if (g.mode !== 'play' || g.paused || g.ending) return; e.preventDefault(); if (e.button) return;
   const p = fXY(e), st = { id: fId++, x: p.x, y: p.y, t: e.timeStamp, hit: false }; g.st.set(e.pointerId, st); fChopAt(p.x, p.y, st);
@@ -214,8 +235,10 @@ function fStep(d) {
   const g = fg, b = g.b; g.clock += d; if (g.moodT > 0 && (g.moodT -= d) <= 0) g.mood = g.demo ? 'ok' : 'aim'; g.shake = Math.max(0, g.shake - d * 42); g.flash = Math.max(0, g.flash - d);
   for (const p of g.fx) { p.l -= d; if (!p.item) { p.x += p.vx * d; p.y += p.vy * d; p.vy += 900 * d; } else { const k = fClamp(1 - p.l / p.m, 0, 1); p.x = p.sx + (272 - p.sx) * k; p.y = p.sy + (-46 - p.sy) * k - 130 * 4 * k * (1 - k); if (p.l <= 0) fPlay('coin'); } } g.fx = g.fx.filter(p => p.l > 0);
   for (const p of g.pop) { p.l -= d; p.y -= d * 32; } g.pop = g.pop.filter(p => p.l > 0); for (const p of g.tr) p.l -= d; g.tr = g.tr.filter(p => p.l > 0);
+  for (const l of g.later) if (g.clock >= l.at && !l.did) { l.did = true; if (l.go) l.go(); else if (!fAway(l.f) && !(l.f.tired > 0)) fPop(l.s, l.f.x, l.f.y - 66, '#ffe27a', 26); } g.later = g.later.filter(l => !l.did);
   for (const c of g.chops) if (g.clock >= c.at && !c.did) { c.did = true; const L = 82, x = Math.cos(c.a) * L, y = Math.sin(c.a) * L; g.tr.push({ x0: c.x - x, y0: c.y - y, x1: c.x + x, y1: c.y + y, l: .2 }); if (!fSlash(c.x - x, c.y - y, c.x + x, c.y + y, c.st)) fPlay('swish'); } g.chops = g.chops.filter(c => !c.did);
   if (g.freeze > 0) { g.freeze -= d; return; }
+  if (g.slowmo > 0) { g.slowmo -= d; d *= .4; } /* 差一點切到的瞬間放慢 */
   g.t += d; fPieces(d); const frenzy = g.pc.some(q => !q.go);
   for (const f of g.f) fSwim(f, d, frenzy); g.f = g.f.filter(f => !f.gone);
   if (g.ending) { if ((g.ending -= d) <= 0) { g.ending = 0; g.mode === 'play' && (g.fail ? fOver() : fClear()); } return; }
@@ -241,14 +264,14 @@ function fPieces(d) {
   g.gr = g.gr.filter(gr => { if (gr.c) return true; const pay = Math.floor(gr.n / 5); g.got += pay; g.fx.push({ item: FK[gr.k].k, x: gr.mx || gr.x, y: gr.my || gr.y, sx: gr.mx || gr.x, sy: gr.my || gr.y, l: .5, m: .5 }); if (!g.demo) { const s = fS(); s.bits = (s.bits || 0) + gr.n; if (gr.n > (s.most || 0)) s.most = gr.n; fHud(); } return false; });
 }
 function fSwim(f, d, frenzy) {
-  const g = fg, b = g.b, F = f.F, k = F.k; f.t += d; f.inv = Math.max(0, f.inv - d); f.hitT = Math.max(0, (f.hitT || 0) - d); f.dash = Math.max(0, (f.dash || 0) - d); f.tired = Math.max(0, f.tired - d);
+  const g = fg, b = g.b, F = f.F, k = F.k; f.t += d; f.inv = Math.max(0, f.inv - d); f.hitT = Math.max(0, (f.hitT || 0) - d); f.dash = Math.max(0, (f.dash || 0) - d); f.tired = Math.max(0, f.tired - d); for (const k of ['taunt', 'fake', 'flat', 'spin']) f[k] = Math.max(0, (f[k] || 0) - d);
   if (f.dead) { f.x += f.vx * d; f.y += f.vy * d; f.vy += 500 * d; if (Math.abs(f.x) > g.v.x1 + 120 || f.y > g.v.y1 + 90) f.gone = true; return; }
-  const on = Math.abs(f.x) < b.x1 + 10; if (on && g.kind !== 'calm' && !g.demo && k !== 'run' && !frenzy) f.life -= d; /* 正在切碎塊時，其他魚不會溜走 */
+  const on = Math.abs(f.x) < b.x1 + 30; if (on && g.kind !== 'calm' && !g.demo && k !== 'run' && !frenzy) f.life -= d; /* 正在切碎塊時，其他魚不會溜走 */
   if (f.life <= 0 && !f.leave) { f.leave = true; f.m = 'swim'; f.wx = (f.x > 0 ? 1 : -1) * (g.v.x1 + 130); f.wy = f.y; if (!f.ok) fPop('想溜！', f.x, f.y - 52, '#fff', 26); }
   /* 分心和恢復 */
   if (!f.leave && on && f.dash <= 0) { f.mt -= d; if (f.mt <= 0) { const B = { phone: [1.7, 2.6], sleep: [3, 5.5], snack: [1.6, 2.6], dead: [3, 5], boss2: [1, 1.8] }[k]; if (f.m === 'busy') { f.m = 'swim'; f.mt = k === 'sleep' ? fR(1.2, 2.4) : fR(1.6, 3.2); } else if (B && (k !== 'dead' || !f.woke)) { f.m = 'busy'; f.mt = fR(...B); if (k === 'dead') f.woke = true; } else { f.mt = fR(1.2, 2.6); fWay(f); } } }
   if (k === 'jump' && !f.leave && f.dash <= 0) { f.vy += 620 * d; f.y += f.vy * d; f.vx += ((f.wx > f.x ? 1 : -1) * F.v - f.vx) * d * 2; f.x += f.vx * d; if (Math.abs(f.wx - f.x) < 30) fWay(f); if (f.y > b.y1) { f.y = b.y1; f.vy = -Math.min(fR(520, 720), Math.sqrt(2 * 620 * (b.y1 - b.y0))); fPlay('land'); } if (f.y < b.y0) { f.y = b.y0; f.vy = Math.abs(f.vy) * .3; } f.dir = f.vx < 0 ? -1 : 1; return; }
-  let tx = f.wx, ty = f.wy, sp = F.v * (f.tired > 0 ? .55 : 1) * (f.leave ? 2.1 : 1) * (g.clock - (f.scare || -9) < 2.5 ? 2 : 1); if (f.m === 'busy') sp = 0;
+  let tx = f.wx, ty = f.wy, sp = F.v * (f.tired > 0 || f.fake > 0 ? .5 : f.taunt > 0 ? .25 : 1) * (f.leave ? 2.1 : 1) * (g.clock - (f.scare || -9) < 2.5 ? 2 : 1); if (f.m === 'busy') sp = 0;
   if (f.fol && !fAway(f.mate) && !f.leave && f.dash <= 0) { const m = f.mate; if (k === 'chat') { tx = m.x - m.dir * 96; ty = m.y + 26; sp = 150; } else { tx = -m.x; ty = m.y; sp = 260; } }
   let dx = tx - f.x, dy = ty - f.y; const n = Math.hypot(dx, dy) || 1;
   if (k === 'run') { if (Math.abs(dx) < 40) { if (f.trip++) { f.gone = true; return fEscape(f); } f.wx = -f.wx; f.wy = f.y = fR(b.y0 + 30, b.y1 - 60); fPlay('whistle'); } }
@@ -256,7 +279,7 @@ function fSwim(f, d, frenzy) {
   /* 不能切的魚會稍微避開老師的刀 */
   if (f.ok && g.aim && g.clock - g.aim.t < .6 && !f.leave) { const ax = f.x - g.aim.x, ay = f.y - g.aim.y, an = Math.hypot(ax, ay); if (an < 190) { dx = ax; dy = ay * .6; sp = F.v * 2.4; } }
   const m = Math.hypot(dx, dy) || 1, e = f.dash > 0 ? .6 : 2.6, gl = f.fol ? Math.min(1, n / 40) : 1; f.vx += (dx / m * sp * gl - f.vx) * Math.min(1, d * e); f.vy += (dy / m * sp * .7 * gl + Math.sin(f.t * 2.2) * 14 - f.vy) * Math.min(1, d * e); f.x += f.vx * d; f.y = fClamp(f.y + f.vy * d, b.y0 - 10, b.y1 + 8);
-  if (!f.leave && k !== 'run' && f.in) f.x = fClamp(f.x, b.x0 - 26, b.x1 + 26); if (on) f.in = true;
+  if (!f.leave && k !== 'run' && f.in) f.x = fClamp(f.x, b.x0 - 12, b.x1 + 12); if (on) f.in = true;
   if (Math.abs(f.vx) > 14 && f.m !== 'busy') f.dir = f.vx < 0 ? -1 : 1; if (f.fol && k === 'chat' && !fAway(f.mate) && n < 30) f.dir = f.mate.dir;
   if (f.leave && Math.abs(f.x) > g.v.x1 + 84) { f.gone = true; fEscape(f); }
 }
@@ -316,7 +339,7 @@ function fAct(a, v) {
   if (a === 'play') {
     if (v > s.lv || v >= FL.length) return; g.mode = 'menu'; const L = FL[v], k = FI[L.boss ? 'boss' : Object.keys(L.f)[0]], F = FK[k], nw = !s.seen.includes(k);
     if (!nw) return fRun('lv', v); s.seen.push(k); if (!g.demo) fDemo();
-    return fPanel(`<p class="ftag">第 ${v + 1} 關　${L.t}　${L.n}</p><div class="fnew">${fPicF(k)}<div><h2>${F.n}${F.ok ? '　<em>不能切</em>' : ''}</h2><p>${F.d}</p></div></div>${v ? '' : '<p class="fsub">點一下是一刀，按住劃過去可以連切。魚躲過會喘氣，那時最好切。揮空不扣，魚溜走才扣愛心。</p>'}${fBtns([['go', '上課', 1, v], ['menu', '返回']])}`, 1);
+    return fPanel(`<p class="ftag">第 ${v + 1} 關　${L.t}　${L.n}</p><div class="fnew">${fPicF(k)}<div><h2>${F.n}${F.ok ? '　<em>不能切</em>' : ''}</h2><p>${F.d}</p></div></div>${v ? '' : '<p class="fsub">點一下是一刀，按住劃過去可以連切。魚會一直閃，閃到流三滴汗就沒力氣了，那時最好切。揮空不扣，魚溜走才扣愛心。</p>'}${fBtns([['go', '上課', 1, v], ['menu', '返回']])}`, 1);
   }
   if (a === 'go') return fRun('lv', v);
   if (a === 'levels') return fPanel(`${fHead('選關卡', `章 ${s.coin}`)}<div class="fgrid lv">${FL.map((L, i) => `<button data-f="play" data-v="${i}" ${i <= s.lv ? '' : 'disabled'} class="${i === s.lv ? 'now' : ''}"><small>${i + 1}　${L.t}</small><b>${L.n}</b><span>${i < s.lv ? '優'.repeat(s.star[i] || 0) + '<i>' + '優'.repeat(3 - (s.star[i] || 0)) + '</i>' : i === s.lv ? '挑戰中' : '未開放'}</span></button>`).join('')}</div>`, 1);
@@ -365,12 +388,15 @@ function fDraw(d = .016) {
 }
 function fFish(c, f) {
   const g = fg, F = f.F, k = F.k, busy = f.m === 'busy'; let m = 'ok', rot = fClamp(f.vy * .0016, -.45, .45) * 1, flip = 1, sy = 1;
-  if (f.hitT > 0) m = 'hit'; else if (f.dead || f.dash > 0 || g.clock - (f.scare || -9) < 1.5) m = 'scare'; else if (f.leave) m = 'happy'; else if (busy) { m = { phone: 'look', sleep: 'zzz', snack: 'eat', dead: 'dead', boss2: 'stare' }[k] || 'ok'; rot = Math.sin(f.t * 2) * .06; if (k === 'dead') flip = -1; if (k === 'sleep') sy = 1 + Math.sin(f.t * 3) * .04; } else if (f.tired > 0) { m = 'sing'; sy = 1 + Math.sin(f.t * 18) * .045; }
+  if (f.hitT > 0) m = 'hit'; else if (f.dead || f.dash > 0 || g.clock - (f.scare || -9) < 1.5) m = 'scare'; else if (f.leave) m = 'happy'; else if (busy) { m = { phone: 'look', sleep: 'zzz', snack: 'eat', dead: 'dead', boss2: 'stare' }[k] || 'ok'; rot = Math.sin(f.t * 2) * .06; if (k === 'dead') flip = -1; if (k === 'sleep') sy = 1 + Math.sin(f.t * 3) * .04; } else if (f.tired > 0 || f.fake > 0) { m = 'sing'; sy = 1 + Math.sin(f.t * 18) * .045; } else if (f.taunt > 0) { m = 'tease'; rot = Math.sin(f.t * 22) * .2; }
+  if (f.flat > 0) sy = 1 - .72 * Math.sin(f.flat / .42 * Math.PI); if (f.spin > 0) rot = (1 - f.spin / .42) * 6.283;
   if (f.dead) rot = g.clock * 5; if (k === 'jump') rot = fClamp(f.vy * .0011, -.6, .6);
   const one = (x, y, al) => { c.save(); c.globalAlpha = al; c.translate(x, y + (busy ? Math.sin(f.t * 1.8) * 5 : 0)); c.scale(f.dir * f.z, f.z); c.rotate(rot); c.scale(1 / Math.sqrt(sy), sy * flip); fishBody(c, f.k, { t: f.t * (f.dash > 0 ? 2.4 : f.tired > 0 ? .5 : .8), mood: m }); c.restore(); };
   if (f.dash > 0 && !f.dead) { c.strokeStyle = '#ffffffcc'; c.lineWidth = 4; c.lineCap = 'round'; for (const y of [-20, 0, 20]) { c.beginPath(); c.moveTo(f.x - f.vx * .11, f.y - f.vy * .11 + y); c.lineTo(f.x - f.vx * .2, f.y - f.vy * .2 + y); c.stroke(); } }
+  if (f.dash > 0 && !f.dead && f.trk !== 'flat') { one(f.x - f.vx * .05, f.y - f.vy * .05, .22); one(f.x - f.vx * .025, f.y - f.vy * .025, .4); }
   one(f.x, f.y, 1);
   if (busy && k === 'sleep') for (let i = 0; i < 3; i++) { const q = (f.t * .6 + i / 3) % 1; c.globalAlpha = 1 - q; ftx(c, 'Z', f.x + 30 + q * 26, f.y - 42 - q * 50, 15 + q * 14, '#fff', 6); c.globalAlpha = 1; }
-  /* 躲過一次會喘，這時候最好切 */
-  if (f.tired > 0 && !f.dead) { for (let i = 0; i < 3; i++) { const q = (f.t * 1.6 + i / 3) % 1; c.globalAlpha = 1 - q; fp(c, `M${f.x + (i - 1) * 24} ${f.y - 48 * f.z - q * 20}q7 8 0 12-7-4 0-12z`, '#9fdcff', 2.2); } c.globalAlpha = 1; }
+  /* 沒體力會喘，流三滴汗，這時候一定切得到 */
+  const sw = f.dead ? 0 : f.tired > 0 ? 3 : f.fake > 0 ? 1 : 0; /* 假裝喘的只流一滴汗 */
+  if (sw) { for (let i = 0; i < sw; i++) { const q = (f.t * 1.6 + i / 3) % 1; c.globalAlpha = 1 - q; fp(c, `M${f.x + (i - 1) * 24} ${f.y - 48 * f.z - q * 20}q7 8 0 12-7-4 0-12z`, '#9fdcff', 2.2); } c.globalAlpha = 1; }
 }
