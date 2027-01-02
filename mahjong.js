@@ -8,7 +8,7 @@ const MJREL = ['我', '下家', '對家', '上家'], MJSEC = [0, 20, 30, 60], MJ
 const mS = () => S.mj;
 let mj = null;       /* 跟電腦玩的這一局：{ G, at } */
 let mjNet = null;    /* 連線房間 */
-let mjSel = null, mjOldQ = '', mjDirty = false, mjWait = false, mjFreshTile = false, mjAt = 0, mjQt = 0, mjSay = null, mjIdle = '';
+let mjSel = null, mjOldQ = '', mjDirty = false, mjWait = false, mjFreshTile = false, mjAt = 0, mjQt = 0, mjSay = null, mjSaid = '', mjIdle = '';
 
 /* ---------- 從格物仙境打開（?from=xianjing）---------- */
 /* 仙境用 iframe 嵌入：藏起百寶箱外框，離開時通知仙境；每局（一次胡牌或流局）算一筆積分。
@@ -66,10 +66,17 @@ function mjV() {
 }
 const mjName = (P, j, i) => j === i ? '我' : P.p[j].n;
 const mjCan = V => { const N = mjNet; return V.me && V.me.op && !(N && N.pend && N.pend.q === V.P.q) ? V.me.op : null; };
+/* 這一步要不要嗆聲；胡牌就播動畫的聲音。有人正在說話就不插嘴，吃碰槓例外 */
+const mjNm = V => j => j === V.i ? '我' : V.P.p[j].n;
+function mjSay1(j, a, k, n, up) { const r = tnTalk(a, k, n, up); if (r) mjSay = { j, t: r.t, at: Date.now(), ms: Math.max(2600, r.ms + 300) }; }
+function mjSpeak(V, first) {
+  const P = V.P; tnReady(P.p.map(p => p.a)); if (!mS().talk) return; const s = !first && mjShow(P, mjAt, mjNm(V)); if (s) { mjSay = null; tnCheer(s); return; }
+  const l = mjLine(P); if (!l || l.id === mjSaid || (first && l.k !== 'go')) return; mjSaid = l.id; mjSay1(l.j, l.a, l.k, l.n, l.up);
+}
 /* 牌局有變化時出聲 */
 function mjSound(V) {
-  const P = V.P, q = [P.id, P.e, P.hn, P.q].join(), o = mjCan(V); if (q === mjOldQ) return; const first = !mjOldQ; mjOldQ = q; mjScore(V); mjIdle = ''; mjAt = first ? 0 : Date.now(); mjQt = Date.now(); const ln = mS().talk && mjLine(P); if (ln && (!first || P.hn === 1)) mjSay = { ...ln, at: Date.now() }; mjSel = null; mjFreshTile = P.s === 'turn' && P.t === V.i; if (first) return;
-  if (P.s === 'end') { if (P.ev && P.ev[0] === '胡') P.res.w.some(w => w.i === V.i) ? ding() : [330, 262].forEach((f, i) => beep(f, i * .16, .3, .25, 'triangle')); else beep(300, 0, .4, .2, 'triangle'); return; }
+  const P = V.P, q = [P.id, P.e, P.hn, P.q].join(), o = mjCan(V); if (q === mjOldQ) return; const first = !mjOldQ; mjOldQ = q; mjScore(V); mjIdle = ''; mjAt = first ? 0 : Date.now(); mjQt = Date.now(); mjSpeak(V, first); mjSel = null; mjFreshTile = P.s === 'turn' && P.t === V.i; if (first) return;
+  if (P.s === 'end') { if (P.ev && P.ev[0] === '胡') { if (!mS().talk) tnSting(P.res.w.some(w => w.i === V.i) ? 'win' : 'lose'); } else beep(300, 0, .4, .2, 'triangle'); return; }
   if (P.ev && P.s === 'turn') { clack(.3); setTimeout(() => clack(.7), 90); } else if (P.last || P.s === 'turn') clack(.8);
   if (o && (P.s === 'claim' || (mjNet && P.t === V.i))) { beep(P.s === 'claim' ? 880 : 660, .06, .14); if (navigator.vibrate) navigator.vibrate(P.s === 'claim' ? 90 : 40); }
 }
@@ -89,11 +96,11 @@ function mjView() {
     : `${sv ? '<button class="go" data-a="mjcont">繼續上次那一局</button>' : ''}<div class="lopt"><h3>你的人物</h3>${mjPick('mjchar', [mjMeA()])}</div><div class="lopt"><h3>對手（選三位，沒選滿的隨機）</h3>${mjPick('mjfoe', mjFoe(), [s.me])}<small>${mjFoe().length ? mjFoe().map(a => `${MJPPL[a].n}：${MJPPL[a].d}`).join('<br>') : '每位的打法不一樣，點一下看個性'}</small></div>${mjLvSeg(s.lv)}${mjRdSeg(s.rd)}${mjSpSeg(s.sp)}<div class="row"><button class="${sv ? '' : 'go'}" data-a="mjgo">${sv ? '重新開始' : '開始'}</button>${mjTipBox()}</div>`}${mjRules()}</div>`;
 }
 /* 人物、名字、分數；說話時泡泡蓋在自己的名字上，不會擋到手牌和牌河 */
-const mjWho = (V, j) => { const { P } = V, p = P.p[j], w = (j - P.dl + 4) % 4, b = mjSay && mjSay.j === j ? Date.now() - mjSay.at : 1e9; return `<div class="mi ${P.s === 'turn' && P.t === j ? 'now' : ''}">${mjFace(p.a, mjMood(P, j, !!mjIdle), b < 500 ? 'hop' : '')}<div><b class="mn">${esc(p.n)}</b><span><i class="mw ${w ? '' : 'dl'}">${w ? MJW[w] : '莊'}</i>${!w && P.ln ? `連${P.ln} ` : ''}${mjNum(p.s)} 分</span>${p.au ? '<small class="au">代打中</small>' : ''}</div>${b < 2800 ? `<q class="say" style="animation-delay:-${b}ms">${esc(mjSay.t)}</q>` : ''}</div>`; };
+const mjWho = (V, j) => { const { P } = V, p = P.p[j], w = (j - P.dl + 4) % 4, b = mjSay && mjSay.j === j ? Date.now() - mjSay.at : 1e9; return `<div class="mi ${P.s === 'turn' && P.t === j ? 'now' : ''}">${mjFace(p.a, mjMood(P, j, !!mjIdle), b < 500 ? 'hop' : '')}<div><b class="mn">${esc(p.n)}</b><span><i class="mw ${w ? '' : 'dl'}">${w ? MJW[w] : '莊'}</i>${!w && P.ln ? `連${P.ln} ` : ''}${mjNum(p.s)} 分</span>${p.au ? '<small class="au">代打中</small>' : ''}</div>${b < (mjSay ? mjSay.ms : 0) ? `<q class="say" style="animation-duration:${mjSay.ms}ms;animation-delay:-${b}ms">${esc(mjSay.t)}</q>` : ''}</div>`; };
 /* 等太久時，旁邊的人說句話（每一步最多一次） */
 function mjIdleTick() {
-  if (!mjOldQ || mjIdle === mjOldQ || !mjQt || Date.now() - mjQt < 18e3) return; const V = mjV(); if (!V || (V.P.s !== 'turn' && V.P.s !== 'claim')) return;
-  mjIdle = mjOldQ; const o = [1, 2, 3].map(k => (V.P.t + k) % 4).filter(j => j !== V.i), j = o[V.P.q % o.length], L = MJPPL[V.P.p[j].a].wait; if (mS().talk) mjSay = { j, t: L[V.P.q % L.length], at: Date.now() }; mjRedraw();
+  if (!mjOldQ || mjIdle === mjOldQ || !mjQt || Date.now() - mjQt < 12e3) return; const V = mjV(); if (!V || (V.P.s !== 'turn' && V.P.s !== 'claim')) return;
+  mjIdle = mjOldQ; const o = [1, 2, 3].map(k => (V.P.t + k) % 4).filter(j => j !== V.i), j = o[V.P.q % o.length], n = V.P.q; if (mS().talk) mjSay1(j, V.P.p[j].a, 'wait', n); mjRedraw();
 }
 /* 挑人物：taken 是已經有人用的 */
 const mjPick = (act, on, taken = []) => `<div class="mpick">${MJPPL.map((x, a) => `<button type="button" data-a="${act}" data-v="${a}" class="${on.includes(a) ? 'on' : ''}" ${taken.includes(a) ? 'disabled' : ''} aria-pressed="${on.includes(a)}">${mjFace(a, on.includes(a) ? 'h' : 'n')}<span>${x.n}</span></button>`).join('')}</div>`;
@@ -113,8 +120,8 @@ function mjRiver(V, j, r) {
 }
 function mjTable(V) {
   const { P, i } = V; mjSound(V);
-  const top = `<div class="mtop"><button data-a="mjmenu">選單</button><small>${MJW[P.rw]}風圈<br>第 ${P.hn} 局</small></div>`;
-  if (P.s === 'end') return top + mjEndView(V); if (P.s === 'over') return top + mjOverView(V);
+  const top = `<div class="mtop"><button data-a="mjmenu">選單<small>${MJW[P.rw]}風第 ${P.hn} 局</small></button>${tnBtns()}</div>`;
+  if (P.s === 'end') { const s = mjShow(P, mjAt, mjNm(V)); return top + mjEndView(V) + (s ? tnScene(s) : ''); } if (P.s === 'over') return top + mjOverView(V);
   const b = Math.max(0, i), at = k => (b + k) % 4, lit = k => P.s === 'turn' && P.t === at(k) ? 'on' : '';
   const core = `<div class="mcore">${[0, 1, 2, 3].map(k => `<i class="w${k} ${lit(k)}">${MJW[(at(k) - P.dl + 4) % 4]}</i>`).join('')}<div>剩<b>${Math.max(0, P.rm - MJKEEP)}</b></div></div>`;
   return `<div class="mfelt"></div>${top}${[2, 3, 1].map(k => mjZone(V, at(k), k)).join('')}${[0, 1, 2, 3].map(k => mjRiver(V, at(k), k)).join('')}${core}${mjMine(V, b)}${mjFx(V, b).replace('class="fx"', 'class="fx f0"')}${mjJoinBar(V)}`;
@@ -145,14 +152,14 @@ function mjResult(V) {
   if (!r.w.length) return `<div class="lres"><h1>流局</h1><p>牌摸到只剩 ${MJKEEP} 張，沒有人胡。莊家連莊。</p></div>`;
   return r.w.map(w => {
     const p = P.p[w.i], h = mjArr(r.h[w.i]), sp = w.L.some(x => /八仙|七搶/.test(x[0])), deal = w.pay.some(([j]) => j === P.dl) || w.i === P.dl;
-    return `<div class="lres mwho">${mjFace(p.a, 'h')}<div><h1>${me(w.i)} ${sp ? w.L[0][0] : r.by < 0 ? '自摸' : '胡了'}</h1>${r.by >= 0 ? `<p>${me(r.by)} ${sp ? '拿到最後一張花' : '放槍'}</p>` : ''}${mS().talk ? `<q>${esc(MJPPL[p.a].win[P.hn % 2])}</q>` : ''}</div>${r.by >= 0 ? mjFace(P.p[r.by].a, 's', 'sm') : ''}</div><div class="mwin">${p.m.map(mjMeld).join('')}<span class="mm">${mjTiles(h)}</span>${!sp ? `<span class="mm wt">${mjTile(r.t)}</span>` : ''}${p.f ? `<span class="mm fl">${mjTiles(mjArr(p.f))}</span>` : ''}</div>
+    return `<div class="lres mwho">${mjFace(p.a, 'h')}<div><h1>${me(w.i)} ${sp ? w.L[0][0] : r.by < 0 ? '自摸' : '胡了'}</h1>${r.by >= 0 ? `<p>${me(r.by)} ${sp ? '拿到最後一張花' : '放槍'}</p>` : ''}${mS().talk ? `<q>${esc(tnText(p.a, 'win', tnHash([P.id, P.hn].join())))}</q>` : ''}</div>${r.by >= 0 ? mjFace(P.p[r.by].a, 's', 'sm') : ''}</div><div class="mwin">${p.m.map(mjMeld).join('')}<span class="mm">${mjTiles(h)}</span>${!sp ? `<span class="mm wt">${mjTile(r.t)}</span>` : ''}${p.f ? `<span class="mm fl">${mjTiles(mjArr(p.f))}</span>` : ''}</div>
     <ul class="mtai">${w.L.map(([n, t]) => `<li>${esc(n)}<b>${t} 台</b></li>`).join('')}${w.L.length ? '' : '<li>沒有台數<b>0 台</b></li>'}${deal ? `<li>莊家${r.dt ? `連 ${r.dt} 拉 ${r.dt}` : ''}${w.i === P.dl ? '' : '（只和莊家算）'}<b>${1 + 2 * r.dt} 台</b></li>` : ''}</ul>`;
   }).join('');
 }
 function mjEndView(V) {
-  const { P, i } = V, r = P.res, N = mjNet, sent = N && N.pend && N.pend.q === P.q;
+  const { P, i } = V, r = P.res, N = mjNet, un = N ? mjUnready(P) : [], sent = N && ((N.pend && N.pend.q === P.q) || (i >= 0 && !un.includes(P.p[i]))), ot = un.filter(p => p !== P.p[i]);
   return `<div class="mend"><div class="mres">${mjResult(V)}</div><div class="msc"><table class="lrank"><tbody>${P.p.map((p, j) => `<tr><td>${MJW[(j - P.dl + 4) % 4]}　${esc(mjName(P, j, i))}</td><td class="n ${r.gain[j] > 0 ? 'up' : ''}">${r.gain[j] > 0 ? '＋' : r.gain[j] < 0 ? '−' : ''}${Math.abs(r.gain[j])}</td><td class="n">${mjNum(p.s)} 分</td></tr>`).join('')}</tbody></table>
-  <div class="row lfoot">${i < 0 ? '' : `<button class="go" data-a="mjnext" ${sent ? 'disabled' : ''}>${sent ? '等房主發牌……' : '下一局'}</button>`}</div>${MJXJ && i >= 0 && mjScored ? `<p class="xjs">${mjScored.no ? '這一局太短或由電腦代打，不算仙境積分' : `仙境積分 ${mjScored.points} 點`}</p>` : ''}</div><details><summary>看大家的牌</summary><div>${P.p.map((p, j) => `<p><b>${esc(mjName(P, j, i))}</b></p><div class="mwin">${p.m.map(mjMeld).join('')}<span class="mm">${mjTiles(mjArr(r.h[j]))}</span></div>`).join('')}</div></details>${mjJoinBar(V)}</div>`;
+  <div class="row lfoot">${i < 0 ? '' : `<button class="go" data-a="mjnext" ${sent ? 'disabled' : ''}>${!N ? '下一局' : sent ? '我按好了' : ot.length ? '確定' : '確定，下一局'}</button>`}${N && ot.length ? `<p class="lready">${sent || i < 0 ? '等' : '還有'} ${ot.map(p => esc(p.n)).join('、')} ${sent || i < 0 ? '按確定' : '沒按'}</p>${i >= 0 && sent && N.late ? ot.map(p => `<button class="lite" data-a="mjgone" data-v="${p.id}">${esc(p.n)} 離開了嗎？</button>`).join('') : ''}` : ''}</div>${MJXJ && i >= 0 && mjScored ? `<p class="xjs">${mjScored.no ? '這一局太短或由電腦代打，不算仙境積分' : `仙境積分 ${mjScored.points} 點`}</p>` : ''}</div><details><summary>看大家的牌</summary><div>${P.p.map((p, j) => `<p><b>${esc(mjName(P, j, i))}</b></p><div class="mwin">${p.m.map(mjMeld).join('')}<span class="mm">${mjTiles(mjArr(r.h[j]))}</span></div>`).join('')}</div></details>${mjJoinBar(V)}</div>`;
 }
 function mjOverView(V) {
   const { P, i } = V, a = P.p.map((p, j) => [p.s, j]).sort((x, y) => y[0] - x[0]), N = mjNet;
@@ -187,7 +194,7 @@ function mjDo(v) {
   mjMoved(); mjSend({ t: 'act', q: V.P.q, v });
 }
 function mjTick() {
-  if (mjDirty && !mjTyping()) { mjDirty = false; draw(); } if (!$('#dlg').open) mjIdleTick();
+  if (mjDirty && !mjTyping()) { mjDirty = false; draw(); } { const V = mjV(); if (V && V.P.s !== 'lobby') tnMusic('mj', V.P.s === 'turn' || V.P.s === 'claim' ? 0 : -1); } if (!$('#dlg').open) mjIdleTick();
   if (mjNet) return mjNetTick(); if (!mj || Date.now() < mj.at || $('#dlg').open) return; const G = mj.G; if (G.s !== 'turn' && G.s !== 'claim') return;
   const s = G.s, q = G.q; if (!mjBotStep(G, p => p.ai, mS().lv)) return;
   mj.at = Date.now() + (G.q === q ? 30 : G.s === 'claim' ? 350 : s === 'claim' ? MJSP[mS().sp] * .6 : MJSP[mS().sp]); if (G.q !== q) { mjKeep(); draw(); }
@@ -227,7 +234,7 @@ function mjClean(s) {
   const q = o.o || {}; P.o = { rd: [1, 2, 4].includes(q.rd) ? q.rd : 1, lv: I(q.lv, 0, 2), sp: I(q.sp, 0, 2), sec: MJSEC.includes(q.sec) ? q.sec : 0 };
   P.last = Array.isArray(o.last) ? [I(o.last[0], 0, 33), I(o.last[1], 0, 3), o.last[2] ? 1 : 0] : null; P.ev = Array.isArray(o.ev) ? [String(o.ev[0]).slice(0, 2), seat(o.ev[1])] : null;
   P.p = o.p.map(x => { x = x || {}; const id = /^[a-z0-9]{10}$/.test(x.id) ? x.id : ''; return { id, n: String(x.n || '？').slice(0, 8), k: /^[\w+/=]{60,120}$/.test(x.k) ? x.k : '', a: I(x.a, -1, MJPPL.length - 1), ai: id ? 0 : 1, au: x.au ? 1 : 0, f: T(x.f, 8), m: M(x.m), d: T(x.d, 40), c: I(x.c, 0, 17), s: I(x.s, -1e6, 1e6) }; });
-  const r = o.res; P.res = null; if (P.s === 'end') { if (!r || !Array.isArray(r.w) || !Array.isArray(r.h)) return null; P.res = { w: r.w.slice(0, 3).map(w => ({ i: I(w.i, 0, 3), n: I(w.n, 0, 999), L: (Array.isArray(w.L) ? w.L : []).slice(0, 20).map(x => [String(x[0]).slice(0, 12), I(x[1], 0, 99)]), pay: (Array.isArray(w.pay) ? w.pay : []).slice(0, 3).map(x => [I(x[0], 0, 3), I(x[1], 0, 9999)]) })), by: seat(r.by), t: I(r.t, -1, 41), gain: [0, 1, 2, 3].map(j => I(r.gain && r.gain[j], -99999, 99999)), dt: I(r.dt, 0, 999), h: [0, 1, 2, 3].map(j => T(r.h[j], 17)), dr: -1, keep: r.keep ? 1 : 0 }; }
+  P.ok = Array.isArray(o.ok) ? o.ok.filter(x => P.p.some(p => p.id && p.id === x)) : []; const r = o.res; P.res = null; if (P.s === 'end') { if (!r || !Array.isArray(r.w) || !Array.isArray(r.h)) return null; P.res = { w: r.w.slice(0, 3).map(w => ({ i: I(w.i, 0, 3), n: I(w.n, 0, 999), L: (Array.isArray(w.L) ? w.L : []).slice(0, 20).map(x => [String(x[0]).slice(0, 12), I(x[1], 0, 99)]), pay: (Array.isArray(w.pay) ? w.pay : []).slice(0, 3).map(x => [I(x[0], 0, 3), I(x[1], 0, 9999)]) })), by: seat(r.by), t: I(r.t, -1, 41), gain: [0, 1, 2, 3].map(j => I(r.gain && r.gain[j], -99999, 99999)), dt: I(r.dt, 0, 999), h: [0, 1, 2, 3].map(j => T(r.h[j], 17)), dr: -1, keep: r.keep ? 1 : 0 }; }
   return mjCast(P); /* 舊版房主不會寫人物，這裡補上 */
 }
 const mjMap = m => { const o = {}; for (const k in m || {}) if (/^[a-z0-9]{10}$/.test(k) && typeof m[k] === 'string') o[k] = m[k].slice(0, 700); return o; };
@@ -270,7 +277,7 @@ function mjSnap(N, d, at) {
   if (!P || P.s === 'closed') { N.st = 'none'; N.P = null; return mjRedraw(); }
   if (N.st !== 'ok') awake(true); const old = N.P, k = [P.e, P.q, P.s].join(); if (N.key !== k) { N.key = k; N.chg = Date.now(); N.stay = false; } N.st = 'ok'; N.P = P;
   const i = P.p.findIndex(p => p.id === N.pid); if (i >= 0) { if (N.join) N.join = null; mjStore({ code: N.code, t: Date.now() }); } else if (old && old.p.some(p => p.id === N.pid)) { N.me = null; toast('你已經不在這一桌'); }
-  if (N.pend && (N.pend.q !== P.q || N.pend.e !== P.e)) N.pend = null; if (N.back && i >= 0 && !P.p[i].au) N.back = 0;
+  if (N.pend && (N.pend.q !== P.q || N.pend.e !== P.e || (P.ok || []).includes(N.pid))) N.pend = null; if (JSON.stringify(P.ok) !== N.okk) { N.okk = JSON.stringify(P.ok); N.chg = Date.now(); } if (N.back && i >= 0 && !P.p[i].au) N.back = 0;
   const host = P.p.find(p => p.id === P.h), mine = mjMap(d.r)[N.pid];
   if (i >= 0 && host && host.k && mine) mjDec(host.k, mine).then(o => { if (mjNet !== N || N.P !== P || !o) return; N.me = { q: int(o.q, 0), h: String(o.h), dr: int(o.dr, -1), m: Array.isArray(o.m) ? o.m : [], op: o.op || null, sk: o.sk ? 1 : 0 }; mjRedraw(); });
   if (mjAuto) { mjAuto = false; if (i < 0 && P.p.some(p => p.ai)) mjJoin(); }
@@ -330,19 +337,24 @@ function mjSit(N, id, pub, n, a) {
   const G = N.G, p = G.p.find(x => x.ai && x.a === a) || G.p.find(x => x.ai); if (!p || G.p.some(x => x.id === id)) return; Object.assign(p, { id, k: pub, n, ai: 0, au: 0 }); mjSwap(G, G.p.indexOf(p), a); mjCast(G); N.qt = Date.now(); toast(`${n} 加入了`); ding(); mjPush(N); mjRedraw();
 }
 function mjStand(G, id) { const j = G.p.findIndex(x => x.id === id); if (j < 0) return false; Object.assign(G.p[j], { id: '', k: '', ai: 1, au: 0 }); mjCast(G); return true; }
+/* 一局結束後，每個真人按確定才開下一局（老師 2027-01-02 的規則）；電腦和代打中的不用等 */
+const mjUnready = P => P.s === 'end' ? P.p.filter(p => p.id && !p.ai && !p.au && !(P.ok || []).includes(p.id)) : [];
 /* 收到一個動作（自己的也走這裡） */
 function mjGot(N, id, o) {
   const G = N.G, i = G.p.findIndex(p => p.id === id), p = G.p[i]; if (!p || !o) return; let ch = false; const q = G.q;
   if (o.t === 'leave') ch = mjStand(G, id); else if (o.t === 'char') ch = mjSwap(G, i, int(o.a, -1)); if (o.t !== 'leave' && p.au) { p.au = 0; N.qt = Date.now(); ch = true; }
   if (o.t === 'act' && o.q === q && o.v && typeof o.v === 'object') mjAct(G, i, { a: String(o.v.a), x: o.v.x === undefined ? undefined : int(o.v.x, -1) });
-  if (o.t === 'next' && o.q === q) mjNext(G);
+  if (o.t === 'next' && o.q === q && G.s === 'end' && !(G.ok || []).includes(id)) { G.ok = [...(G.ok || []), id]; ch = true; }
+  /* 有人確認過某位離開了：不等他，先由電腦代打，他回來按一下就接回去 */
+  if (o.t === 'gone' && o.q === q && G.s === 'end' && N.qt && Date.now() - N.qt > 30e3) for (const x of mjUnready(G)) if (x.id !== id && x.id === o.id) { x.au = 1; ch = true; }
+  if (G.s === 'end' && ch && !mjUnready(G).length && G.p.some(p => p.id)) mjNext(G);
   mjAfter(N, q, ch);
 }
 /* q 有變才是牌局往前走；只有部分人回答時不必寫出去 */
 function mjAfter(N, q, ch) { const G = N.G; if (G.q !== q) { N.qt = Date.now(); N.at = Date.now() + (G.s === 'claim' ? 400 : MJSP[G.o.sp]); } if (G.q !== q || ch) mjPush(N); else { N.P = mjPub(G); mjStore({ G }); } mjRedraw(); }
 const mjLim = (P, i) => !P.o.sec ? 0 : P.s === 'claim' ? Math.min(15, P.o.sec) : P.o.sec;
 function mjHostTick(N) {
-  const G = N.G, now = Date.now(); if (G.s === 'end') { if (now - N.qt > 60e3) { const q = G.q; mjNext(G); mjAfter(N, q); } return; } if (G.s !== 'turn' && G.s !== 'claim') return;
+  const G = N.G, now = Date.now(); if (G.s !== 'turn' && G.s !== 'claim') return;
   /* 手機從背景回來：把停掉的時間還給大家，不要一醒來就判超時 */
   if (now - (N.tk || now) > 2500) N.qt = now; N.tk = now;
   const sec = mjLim(G, 0) || (G.s === 'claim' ? 90 : 180), q = G.q;
@@ -359,6 +371,7 @@ function mjNetTick() {
     if (N.join && now - N.join.l > 5000) mjJoin();
     const st = mjStuck(N); if (st !== !!N.stuck) { N.stuck = st; mjRedraw(); }
   }
+  { const late = !!N.P && N.P.s === 'end' && now - (N.host ? N.qt : N.chg) > 40e3; if (late !== !!N.late) { N.late = late; mjRedraw(); } }
   const e = $('#mclk'); if (e) e.innerHTML = mjClockIn(N);
 }
 /* 房主的手機是不是沒反應了 */
@@ -395,13 +408,15 @@ const mjNetActs = {
   mjstart() { const N = mjNet; if (!N || !N.host || N.G.s !== 'lobby') return; const q = N.G.q; mjStart(N.G, ri(4)); mjAfter(N, q); $('#m').scrollTop = 0; },
   mjlobby() { const N = mjNet; if (N && N.host) { N.G.s = 'lobby'; N.G.q++; N.G.p.forEach(p => { p.s = 0; }); mjPush(N); } },
   mjkick(v) { const N = mjNet; if (N && N.host && mjStand(N.G, v)) mjPush(N); }, mjbye() { mjBye(); }, async mjbyex() { await Promise.race([mjBye(), new Promise(r => setTimeout(r, 2500))]).catch(() => 0); mjHome(); }, mjtake() { const N = mjNet; if (N && N.stuck) mjTake(N); },
+  mjgone(v) { const p = mjNet.P.p.find(p => p.id === v); if (p) dlg(`<div><h2>不等 ${esc(p.n)} 了？</h2><p>先由電腦幫他打，他回來按一下就能接著玩。</p><div class="row"><button class="go" data-a="dclose">再等一下</button><button data-a="mjgoneok" data-v="${v}">不等了，開下一局</button></div></div>`); },
+  mjgoneok(v) { $('#dlg').close(); const N = mjNet; if (N && N.P) { const o = { t: 'gone', q: N.P.q, id: v }; if (N.host) mjGot(N, N.pid, o); else mjPut(N, { ...o, r: ri(1e6) }); } },
   mjhere() { const N = mjNet; N.back = Date.now(); mjSend({ t: 'back', r: ri(1e6) }); },
   mjshare() { const N = mjNet; dlg(`<div><h2>房號 ${N.code}</h2><div class="lqr big">${N.qr}</div><div class="row"><button data-a="mjcopy">複製連結</button><button data-a="dclose">關閉</button></div></div>`); }, mjcopy() { copy(location.href.split('#')[0].split('?')[0] + '#mj/' + mjNet.code); }
 };
 let mjAuto = false; /* 打房號進來的人，連上就直接入座 */
 /* 換頁或網址改變時 */
 function mjRoute(sub) {
-  mjDirty = false; if (cur !== 'mj') { document.body.classList.remove('mjon', 'mjrot'); mj = null; mjLeave(); return; }
+  mjDirty = false; if (cur !== 'mj') { document.body.classList.remove('mjon', 'mjrot'); mj = null; tnHush(); mjLeave(); return; }
   if (!$('#mjfaces')) mjFaces(); const c = /^[1-9]\d{4}$/.test(sub) ? sub : '';
   if (c) { mj = null; mS().kind = 'net'; if (!mjNet || mjNet.code !== c) mjEnter(c); } else mjLeave();
 }
@@ -413,16 +428,16 @@ const mjActs = {
   mjdo(v, b) { mjDo({ a: v, ...(b.dataset.s !== undefined ? { x: +b.dataset.s } : {}) }); },
   mjnext() { if (mj) { mjNext(mj.G); mj.at = Date.now() + 1500; mjKeep(); } else if (mjNet && mjNet.P) mjSend({ t: 'next', q: mjNet.P.q }); $('#m').scrollTop = 0; },
   mjhelp() { dlg(`<div><h2>規則和台數</h2><div class="lrule mdl">${mjRuleText()}</div><div class="row mstk"><button class="go" data-a="dclose">關閉</button></div></div>`); },
-  mjtalk() { mS().talk = !mS().talk; mjSay = null; mjActs.mjmenu(); },
+  mjtalk() { mS().talk = !mS().talk; mjSay = null; if (!mS().talk) tnHush(); mjActs.mjmenu(); },
   mjchars() { const V = mjV(); if (!V || V.i < 0) return void toast('入座之後才能換人物'); dlg(`<div><h2>換我的人物</h2>${mjPick('mjchar', [V.P.p[V.i].a], mjHumans(V.P, V.P.p[V.i].id).filter(a => a !== V.P.p[V.i].a))}<div class="row"><button class="go" data-a="dclose">關閉</button></div></div>`); },
   mjchar(v) {
     v = +v; if (!MJPPL[v]) return; mS().me = v; if ($('#dlg').open) $('#dlg').close();
     if (mj) { if (mjSwap(mj.G, 0, v)) mjKeep(); } else if (mjNet && mjNet.P && mjNet.P.p.some(p => p.id === mjNet.pid)) mjSend({ t: 'char', a: v, r: ri(1e6) });
   },
   mjfoe(v) { const f = mjFoe(); v = +v; mS().foe = f.includes(v) ? f.filter(x => x !== v) : [...f, v].slice(-3); },
-  mjturn() { mS().up = !mS().up; $('#dlg').close(); }, mjquiet() { S.mute = !S.mute; head(); mjActs.mjmenu(); }, mjtip2() { mS().tip = !mS().tip; mjActs.mjmenu(); },
+  mjturn() { mS().up = !mS().up; $('#dlg').close(); }, mjquiet() { S.mute = !S.mute; if (S.mute) tnHush(); head(); mjActs.mjmenu(); }, mjtip2() { mS().tip = !mS().tip; mjActs.mjmenu(); },
   mjmenu() { const N = mjNet, tall = innerHeight > innerWidth && innerWidth < 600; dlg(`<div><h2>選單</h2><div class="mmenu">${tall ? `<button data-a="mjturn">牌桌改成${mS().up ? '橫放' : '直放'}</button>` : ''}<button data-a="mjquiet">聲音：${S.mute ? '關' : '開'}</button><button data-a="mjtip2">提示聽牌：${mS().tip ? '開' : '關'}</button><button data-a="mjtalk">人物說話：${mS().talk ? '開' : '關'}</button><button data-a="mjchars">換我的人物</button><button data-a="mjhelp">規則和台數</button>${N ? `<button data-a="mjshare">房號 ${N.code}，邀人加入</button>` : ''}<button data-a="mjquit">${MJXJ ? '回仙境' : '離開牌桌'}</button><button class="go" data-a="dclose">繼續打</button></div></div>`); },
-  mjquit() { if ($('#dlg').open) $('#dlg').close(); if (mj) { mjActs.mjquit0(); if (MJXJ) mjHome(); } else mjAskLeave(); }, mjquit0() { mj = null; mjOldQ = ''; }, mjhome() { mjHome(); },
+  mjquit() { if ($('#dlg').open) $('#dlg').close(); if (mj) { mjActs.mjquit0(); if (MJXJ) mjHome(); } else mjAskLeave(); }, mjquit0() { mj = null; tnHush(); mjOldQ = ''; }, mjhome() { mjHome(); },
   ...mjNetActs
 };
 const mjEdits = { mjtip(e) { mS().tip = e.checked; } };

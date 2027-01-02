@@ -37,7 +37,7 @@ const fresh = () => ({
   wheelMode: 'class', lists: [{ name: '是或否', items: ['是', '否'] }, { name: '第幾組', items: ['第 1 組', '第 2 組', '第 3 組', '第 4 組', '第 5 組', '第 6 組'] }, { name: '小獎勵', items: ['加 1 分', '加 2 分', '先下課 1 分鐘', '指定下一位', '再抽一次', '全班鼓掌'] }], li: 0,
   timer: { mode: 'down', total: 300, left: 300, at: 0, run: false },
   teams: ['第 1 組', '第 2 組', '第 3 組', '第 4 組'].map(name => ({ name, s: 0 })), step: 1,
-  exam: { sub: '物理', a: '', b: '', note: '手機關機放書包' }, board: { t: '安靜自習' }, ev: { name: '學測', d: '2027-01-22' }, echo: echoFresh(), typing: typingFresh(), liar: liarFresh(), mj: mjFresh(), fish: fishFresh(), chess: chessFresh()
+  exam: { sub: '物理', a: '', b: '', note: '手機關機放書包' }, board: { t: '安靜自習' }, ev: { name: '學測', d: '2027-01-22' }, echo: echoFresh(), typing: typingFresh(), liar: liarFresh(), mj: mjFresh(), fish: fishFresh(), chess: chessFresh(), tn: tauntFresh()
 });
 /* 讀取存檔或備份：缺的欄位補上預設值，格式不對就回傳 null */
 function load(o) {
@@ -50,7 +50,7 @@ function load(o) {
     r.students = (Array.isArray(c.students) ? c.students : d.students).map(s => ({ n: int(s.n, 0), name: String(s.name || '') }));
     return r;
   });
-  out.echo = { ...f.echo, ...out.echo }; out.typing = { ...f.typing, ...out.typing }; out.liar = { ...f.liar, ...out.liar }; out.mj = { ...f.mj, ...out.mj }; out.fish = { ...f.fish, ...out.fish }; out.chess = { ...f.chess, ...out.chess };
+  out.echo = { ...f.echo, ...out.echo }; out.typing = { ...f.typing, ...out.typing }; out.liar = { ...f.liar, ...out.liar }; out.mj = { ...f.mj, ...out.mj }; out.fish = { ...f.fish, ...out.fish }; out.chess = { ...f.chess, ...out.chess }; out.tn = { ...f.tn, ...out.tn };
   out.cur = clamp(int(out.cur, 0), 0, out.classes.length - 1);
   return out;
 }
@@ -457,7 +457,7 @@ function askName(title, val, act, v = '') { D = { v }; dlg(`<form data-a="${act}
 /* ---------- 動作 ---------- */
 const A = {
   update() { save(); const u = new URL(location.href); u.searchParams.set('v', newV); location.replace(u); },
-  go: v => { location.hash = v; }, mute() { S.mute = !S.mute; head(); },
+  go: v => { location.hash = v; }, mute() { S.mute = !S.mute; if (S.mute) tnHush(); head(); },
   full() { document.fullscreenElement ? document.exitFullscreen() : document.documentElement.requestFullscreen().catch(() => toast('這裡不能全螢幕，請按鍵盤 F11')); },
   undo() { if (spinning) return; if (undoS) { S = load(JSON.parse(undoS)) || S; undoS = null; pick = null; wheelOff(); $('#toast').classList.remove('on'); } },
   dclose() { $('#dlg').close(); }, classdlg() { spinning ? toast('等轉盤停了再設定') : classDlg(); },
@@ -536,7 +536,7 @@ const A = {
   br() { let o; try { o = load(JSON.parse($('#bi').value)); } catch { /* 下面會提示 */ } if (!o) return toast('這不是完整的備份，請重新複製一次'); const u = snap(); S = o; sheet = -1; pick = null; wheelOff(); $('#dlg').close(); toast('還原好了', u); },
   bclear() { const u = snap(); S = fresh(); sheet = -1; pick = null; wheelOff(); $('#dlg').close(); toast('全部清掉了', u); }
 };
-Object.assign(A, echoActs, typingActs, liarActs, mjActs, chessActs);
+Object.assign(A, echoActs, typingActs, liarActs, mjActs, chessActs, tauntActs);
 /* 輸入欄位改變時 */
 const E = {
   ...echoEdits, ...typingEdits, ...liarEdits, ...mjEdits,

@@ -6,7 +6,7 @@ const lS = () => S.liar;
 let lv = null;        /* 正在玩的這一局：{ kind, G, dice, hide, at } */
 let lvNet = null;     /* 連線房間：{ code, st, G, c, r, sec, ver, chg, un } */
 let lvPick = null, lvJoinSoon = false, lvPeek = true, lvDirty = false, lvBusy = false;
-const LVMAX = 10, LVFACE = [2, 3, 4, 5, 6, 1], LVAI = ['電腦甲', '電腦乙', '電腦丙', '電腦丁', '電腦戊'];
+const LVMAX = 10, LVFACE = [2, 3, 4, 5, 6, 1];
 
 /* ---------- 規則 ---------- */
 const lvRank = f => f === 1 ? 7 : f;
@@ -34,7 +34,7 @@ function lvSettle(G, dice, bad = []) {
   const n = G.p.reduce((a, x) => a + (x.k > 0 && !bad.includes(x.id) ? lvCount(G, dice[x.id] || [], G.b.f) : 0), 0), cheat = G.p.findIndex(x => x.k > 0 && bad.includes(x.id));
   return { n, ok: n >= G.b.q, cheat, lose: cheat >= 0 ? cheat : n >= G.b.q ? G.by : G.b.w };
 }
-function lvRound(G, t) { G.rd++; G.s = 'call'; G.b = null; G.by = -1; G.pure = false; G.p.forEach(x => { x.c = null; }); G.t = G.p[t] && G.p[t].k > 0 ? t : lvNextI(G, Math.max(0, t)); }
+function lvRound(G, t) { G.rd++; G.y = []; G.s = 'call'; G.b = null; G.by = -1; G.pure = false; G.p.forEach(x => { x.c = null; }); G.t = G.p[t] && G.p[t].k > 0 ? t : lvNextI(G, Math.max(0, t)); }
 function lvAfter(G, lose) {
   const x = G.p[lose]; x.l++; if (G.o.elim) x.k--;
   if (!G.o.elim) G.p.forEach(y => { if (y.j) { y.j = 0; y.k = G.o.k; } });
@@ -86,6 +86,32 @@ function lvAdvise(G, own, mine) {
   return { go: 'bid', q: c.q, f: c.f, t: `建議喊 ${c.q} 個 ${c.f}。你有 ${h} 個，${pct(p)}。${p < .45 ? '沒有很穩的喊法，這句要靠膽量。' : ''}` };
 }
 
+/* ---------- 小人物嗆聲、音樂 ----------
+   和麻將同一組八位人物。人物由玩家代號算出來，所以每支手機看到的一樣；八個人以內不重複。
+   說什麼只看喊過的話和輪到誰，不看骰子，所以不會洩漏誰在吹牛 */
+function lvCast(G) { const k = G.id + G.p.map(x => x.id + (x.a ?? '')).join(); if (lvCast.k === k) return lvCast.v; const u = new Set(), L = []; G.p.forEach((x, i) => { if (MJPPL[x.a] && !u.has(x.a)) { L[i] = x.a; u.add(x.a); } }); G.p.forEach((x, i) => { if (L[i] !== undefined) return; if (u.size >= MJPPL.length) u.clear(); let a = tnHash(x.id) % MJPPL.length; while (u.has(a)) a = (a + 1) % MJPPL.length; L[i] = a; u.add(a); }); lvCast.k = k; return lvCast.v = L; }
+let lvTold = '', lvSayd = null, lvIdle = '', lvTurnAt = 0, lvWinAt = 0;
+const lvG = () => lv ? lv.G : lvNet && lvNet.st === 'ok' ? lvNet.G : null, lvWho = G => i => lv && lv.kind === 'ai' && !i ? '我' : G.p[i].n;
+function lvSpeak(G, i, k, n, up) { const r = tnTalk(lvCast(G)[i], k, n, up); if (r) { lvSayd = { i, t: r.t, at: Date.now(), ms: Math.max(2400, r.ms + 300) }; setTimeout(lvRedraw, 0); } }
+/* 開杯的結果：抓對了是抓的人贏，抓錯了是喊的人贏 */
+function lvShow(G, dice, bad) { if (G.s !== 'open' || !dice) return null; const r = lvSettle(G, dice, bad), w = r.lose === G.by ? G.b.w : G.by, c = lvCast(G), nm = lvWho(G), k = ['lv', G.id, G.rd, G.by].join(); return { key: k, at: lvWinAt, w: [c[w], nm(w)], l: [[c[r.lose], nm(r.lose)]], h: r.ok && r.cheat < 0 ? '抓錯了！' : '抓到了！', k: w === G.by ? 'got' : 'safe', n: tnHash(k) }; }
+const lvNowShow = () => { const G = lvG(); return G && (lv ? lvShow(G, lv.dice, []) : lvNet.ver.done ? lvShow(G, lvNet.ver.dice, lvNet.ver.bad) : null); };
+/* 開杯動畫播完才公布輸贏 */
+function lvCheer() { lvWinAt = Date.now(); const s = lvNowShow(); if (s) tnCheer(s); }
+function lvMood() {
+  const G = lvG(); if (!G || G.s === 'lobby') { lvTold = ''; return; } tnReady(lvCast(G)); const now = Date.now(), wait = lvNet && G.s === 'call' && lvMissing(lvNet).length, key = [G.id, G.rd, G.s, G.b && [G.b.q, G.b.f, G.b.w]].join(), h = tnHash(key);
+  if (key !== lvTold) {
+    const first = !lvTold; lvTold = key; lvTurnAt = now; if (!first) { if (G.s === 'call' && G.b) { if (h % 10 < 7) lvSpeak(G, G.b.w, 'bid', h >> 4); } else if (G.s === 'call') { tnHush(); lvWinAt = 0; if (G.rd % 2) lvSpeak(G, G.t, 'go', h); } else if (G.s === 'open') lvSpeak(G, G.by, 'cat', h >> 4, true); else if (G.s === 'late') { const o = lvAlive(G).filter(x => x !== G.p[G.by]); if (o.length) lvSpeak(G, G.p.indexOf(o[h % o.length]), 'ha', 0, true); } }
+  }
+  const t0 = lvNet ? (lvNet.tk === lvNet.key ? lvNet.tt : 0) : lv.mt, used = t0 && !wait ? (now - t0) / 1e3 : 0; if (wait || lvIs('roll')) lvTurnAt = now;
+  /* 想太久就被別人催，每次輪到最多一句 */
+  if (G.s === 'call' && !wait && lvIdle !== key && now - lvTurnAt > (G.o.sec ? G.o.sec * 450 : 12e3)) { lvIdle = key; const o = lvAlive(G).filter(x => x !== G.p[G.t] && !(lv && lv.kind === 'ai' && x === G.p[0])); if (o.length) lvSpeak(G, G.p.indexOf(o[h % o.length]), 'wait', h >> 3); }
+  /* 音樂：平常是緊張的時鐘聲，倒數越接近結束越緊；開杯時停下來讓滾鼓上場 */
+  if (G.s === 'open' && !lvWinAt) return; tnMusic('lv', G.s !== 'call' ? -1 : !G.o.sec || !used ? (G.b ? .3 : .1) : .15 + .85 * clamp(used / G.o.sec, 0, 1) ** 1.15);
+}
+const lvFace = (G, i) => mjFace(lvCast(G)[i], G.s === 'call' && i === G.t ? 't' : 'n');
+const lvBub = i => { const b = lvSayd && lvSayd.i === i ? Date.now() - lvSayd.at : 1e9; return b < (lvSayd ? lvSayd.ms : 0) ? `<q class="tnsay" style="--t:-${b}ms;--d:${lvSayd.ms}ms">${esc(lvSayd.t)}</q>` : ''; };
+
 /* ---------- 骰子和共用畫面 ---------- */
 const LVPIP = { 1: [[32, 32]], 2: [[18, 18], [46, 46]], 3: [[17, 17], [32, 32], [47, 47]], 4: [[19, 19], [45, 19], [19, 45], [45, 45]], 5: [[18, 18], [46, 18], [32, 32], [18, 46], [46, 46]], 6: [[19, 15], [45, 15], [19, 32], [45, 32], [19, 49], [45, 49]] };
 const lvPips = d => `<rect x="2" y="2" width="60" height="60" rx="13"/>${LVPIP[d].map(([x, y]) => `<circle cx="${x}" cy="${y}" r="${d === 1 ? 11 : 6.5}"${d === 1 || d === 4 ? ' class="rd"' : ''}/>`).join('')}`;
@@ -100,11 +126,11 @@ function lvHelp(G, own, mine) {
 }
 const lvPct = p => p > .995 ? '幾乎一定' : p < .005 ? '幾乎不可能' : `約 ${Math.round(p * 100)}%`;
 function lvBid(G) {
-  return G.b ? `<div class="lbid"><small>${lvName(G, G.b.w)} 喊</small><div><b>${G.b.q}</b> 個 ${lvDie(G.b.f)}</div><span class="${G.pure && !G.o.keep ? 'pure' : ''}">${lvOneText(G)}</span></div>`
-    : `<div class="lbid"><small>第 ${G.rd} 輪</small><div class="lsay">${lvName(G, G.t)} 先喊</div><span>${lvOneText(G)}，從 ${lvOpen(G)} 個起喊</span></div>`;
+  return G.b ? `<div class="lbid">${tnBtns()}<small>${lvName(G, G.b.w)} 喊</small><div><b>${G.b.q}</b> 個 ${lvDie(G.b.f)}</div><span class="${G.pure && !G.o.keep ? 'pure' : ''}">${lvOneText(G)}</span></div>`
+    : `<div class="lbid">${tnBtns()}<small>第 ${G.rd} 輪</small><div class="lsay">${lvName(G, G.t)} 先喊</div><span>${lvOneText(G)}，從 ${lvOpen(G)} 個起喊</span></div>`;
 }
 function lvSeats(G, me, wait = []) {
-  return `<ul class="lseat">${G.p.map((x, i) => `<li class="${G.s === 'call' && i === G.t && !wait.length ? 'now' : ''}${x.k ? '' : ' out'}"><b>${esc(x.n)}${i === me && x.n !== '我' ? '（我）' : ''}</b><small>${x.j ? (G.o.elim ? '下一場加入' : '下一輪加入') : !x.k ? '出局' : G.o.elim ? `剩 ${x.k} 顆` : `輸 ${x.l} 次`}</small><span>${wait.includes(i) ? '擲骰中' : x.c ? `${x.c[0]} 個 ${lvDie(x.c[1])}` : G.s === 'call' && i === G.t && !wait.length ? '想一想' : '　'}</span></li>`).join('')}</ul>`;
+  return `<ul class="lseat">${G.p.map((x, i) => `<li class="${G.s === 'call' && i === G.t && !wait.length ? 'now' : ''}${x.k ? '' : ' out'}"><b>${lvFace(G, i)}${esc(x.n)}${i === me && x.n !== '我' ? '（我）' : ''}</b><small>${x.j ? (G.o.elim ? '下一場加入' : '下一輪加入') : !x.k ? '出局' : G.o.elim ? `剩 ${x.k} 顆` : `輸 ${x.l} 次`}</small><span>${wait.includes(i) ? '擲骰中' : x.c ? `${x.c[0]} 個 ${lvDie(x.c[1])}` : G.s === 'call' && i === G.t && !wait.length ? '想一想' : '　'}</span>${lvBub(i)}</li>`).join('')}</ul>`;
 }
 function lvChooser(G, own) {
   if (!lvPick || !LVFACE.includes(lvPick.f) || lvMin(G, lvPick.f) > lvTotal(G)) { const f = LVFACE.find(f => lvMin(G, f) <= lvTotal(G) && lvMin(G, f) === Math.min(...LVFACE.map(x => lvMin(G, x)))); lvPick = f ? { f, q: lvMin(G, f) } : null; }
@@ -139,11 +165,11 @@ const lvStage = () => `<button class="lstage" data-a="lskipan" aria-label="正�
 const lvMine = (G, own) => `<div class="lmine">${lvPeek ? lvSort(own).map(d => lvDie(d, G.b && lvHit(G, d, G.b.f) ? 'hit' : '')).join('') : own.map(() => '<span class="die cup">？</span>').join('')}<button class="lite" data-a="lpeek">${lvPeek ? '蓋住' : '看我的骰子'}</button></div>`;
 function lvReveal(G, dice, bad, foot) {
   const r = lvSettle(G, dice, bad), f = G.b.f, w = G.p[r.lose];
-  const an = lvIs('open'), last = an ? 350 + lvAlive(G).length * lvAnim.step : 0, fade = an ? ` lfade" style="${lvAt(last)}` : ''; let row = 0;
-  return `<div class="lres${fade}"><h1>${r.cheat >= 0 ? `${lvName(G, r.cheat)} 的骰子和一開始不一樣` : r.ok ? '抓錯了！' : '抓到了！'}</h1><p>${lvName(G, G.b.w)} 喊 ${G.b.q} 個 ${f}，${lvName(G, G.by)} 抓，實際有 <b>${r.n}</b> 個（${lvWild(G, f) ? '1 算百搭' : '1 不算百搭'}）</p><h2>${esc(w.n)} 輸了這一輪${G.o.elim ? (w.k > 1 ? '，少一顆骰子' : '，出局') : ''}</h2></div>
-  <ul class="lall" ${an ? 'data-a="lskipan"' : ''}>${G.p.map(x => x.k ? `<li ${an ? `class="lflip" style="${lvAt(350 + row++ * lvAnim.step)}"` : ''}><b>${esc(x.n)}</b><div>${lvSort(dice[x.id] || []).map(d => lvDie(d, lvHit(G, d, f) ? 'hit' : 'dimd')).join('')}</div></li>` : '').join('')}</ul><div class="row lfoot${fade}">${foot}</div>`;
+  const an = lvIs('open'), last = an ? 350 + lvAlive(G).length * lvAnim.step : 0, fade = an ? ` lfade" style="${lvAt(last)}` : ''; let row = 0; const by = lvCast(G)[G.by], show = an ? null : lvNowShow();
+  return `${an ? `<div class="tncat">${mjFace(by, 'l')}<q>${esc(lvSayd && lvSayd.i === G.by ? lvSayd.t : '抓！')}</q></div>` : ''}<div class="lres${fade}">${an ? '' : tnBtns()}<h1>${r.cheat >= 0 ? `${lvName(G, r.cheat)} 的骰子和一開始不一樣` : r.ok ? '抓錯了！' : '抓到了！'}</h1><p>${lvName(G, G.b.w)} 喊 ${G.b.q} 個 ${f}，${lvName(G, G.by)} 抓，實際有 <b>${r.n}</b> 個（${lvWild(G, f) ? '1 算百搭' : '1 不算百搭'}）</p><h2>${esc(w.n)} 輸了這一輪${G.o.elim ? (w.k > 1 ? '，少一顆骰子' : '，出局') : ''}</h2></div>
+  <ul class="lall" ${an ? 'data-a="lskipan"' : ''}>${G.p.map(x => x.k ? `<li ${an ? `class="lflip" style="${lvAt(350 + row++ * lvAnim.step)}"` : ''}><b>${esc(x.n)}</b><div>${lvSort(dice[x.id] || []).map(d => lvDie(d, lvHit(G, d, f) ? 'hit' : 'dimd')).join('')}</div></li>` : '').join('')}</ul><div class="row lfoot${fade}">${foot}</div>${show ? tnScene(show) : ''}`;
 }
-const lvLateView = (G, foot) => `<div class="lres"><h1>時間到！</h1><p>${lvName(G, G.by)} 在 ${G.o.sec} 秒內沒有喊，也沒有抓</p><h2>${lvName(G, G.by)} 輸了這一輪${G.o.elim ? (G.p[G.by].k > 1 ? '，少一顆骰子' : '，出局') : ''}</h2></div><div class="row lfoot">${foot}</div>`;
+const lvLateView = (G, foot) => `<div class="lres">${tnBtns()}<h1>時間到！</h1><p>${lvName(G, G.by)} 在 ${G.o.sec} 秒內沒有喊，也沒有抓</p><h2>${lvName(G, G.by)} 輸了這一輪${G.o.elim ? (G.p[G.by].k > 1 ? '，少一顆骰子' : '，出局') : ''}</h2></div><div class="row lfoot">${foot}</div>`;
 /* 倒數：數字由 tick 更新，不必整頁重畫 */
 const lvClock = (G, t0) => G.o.sec ? `<div class="lclk" id="lclk">${lvClockIn(G, t0)}</div>` : '';
 function lvClockIn(G, t0) { const l = clamp(G.o.sec - (t0 ? (Date.now() - t0) / 1e3 : 0), 0, G.o.sec); return `<i class="${l <= 3 ? 'low' : ''}" style="width:${l / G.o.sec * 100}%"></i><b>${l > 0 ? Math.ceil(l) + ' 秒' : '時間到'}</b>`; }
@@ -193,14 +219,15 @@ function lvDeal() { lv.dice = {}; lv.G.p.forEach(x => { lv.dice[x.id] = lvRollN(
 function lvShowRoll(i) { const d = lvSort(lv.dice[lv.G.p[i].id]); lv.seen[i] = 1; lvPlay('roll', d.length, d); }
 function lvRattle() { for (let i = 0; i < 7; i++) setTimeout(() => clack(.2 + i * .1), i * 75); }
 const lvSfx = ok => ok ? ding() : [330, 262].forEach((f, i) => beep(f, i * .16, .3, .25, 'triangle'));
+function lvOpenPlay(G) { lvWinAt = 0; lvMood(); lvPlay('open', lvAlive(G).length, null, lvCheer); if (lvAnim) tnSting('roll', lvAnim.ms - 250); }
 function lvTurnDone() {
   const G = lv.G; lvPick = null; lv.mt = 0; lv.at = Date.now() + 2000 + ri(1000); lv.chk = true;
-  if (G.s === 'open') { const win = lvSettle(G, lv.dice).lose !== 0, ai = lv.kind === 'ai'; lvPlay('open', lvAlive(G).length, null, () => { if (ai) lvSfx(win); }); return; }
+  if (G.s === 'open') { lvOpenPlay(G); return; }
   beep(520, 0, .08, .15); if (lv.kind === 'pass') { lv.hide = true; lvPeek = true; }
 }
 function liarTick() {
   if (lvDirty && !lvTyping()) { lvDirty = false; draw(); }
-  if (lvNet) return lvNetTick();
+  lvMood(); if (lvNet) return lvNetTick();
   if (!lv || lv.G.s !== 'call') return; if (lvAnim) { lv.at = Math.max(lv.at, Date.now() + 900); return; }
   /* 人的倒數：看得到自己的骰子才開始；畫面在背景時暫停 */
   const now = Date.now(), gap = now - (lv.tk || now); lv.tk = now;
@@ -231,7 +258,7 @@ function lvClean(t) {
   const I = (v, a, b) => clamp(int(v, a), a, b), seen = new Set(), call = c => Array.isArray(c) ? [I(c[0], 1, 60), I(c[1], 1, 6)] : null;
   const p = o.p.filter(x => x && /^[a-z0-9]{10}$/.test(x.id) && !seen.has(x.id) && seen.add(x.id)).slice(0, LVMAX).map(x => ({ id: String(x.id), n: String(x.n || '？').slice(0, 8), k: I(x.k, 0, 6), l: I(x.l, 0, 999), j: x.j ? 1 : 0, c: call(x.c) }));
   const q = o.o || {}, G = { id: String(o.id).replace(/\W/g, '').slice(0, 12), rd: I(o.rd, 0, 99999), s: ['lobby', 'call', 'open', 'late', 'end'].includes(o.s) ? o.s : 'lobby', o: { k: I(q.k, 3, 6), elim: !!q.elim, keep: !!q.keep, sec: LVSEC.includes(q.sec) ? q.sec : 0 }, p, t: I(o.t, 0, Math.max(0, p.length - 1)), by: I(o.by, -1, Math.max(0, p.length - 1)), pure: !!o.pure, b: null };
-  if (o.b && o.b.q) G.b = { q: I(o.b.q, 1, 60), f: I(o.b.f, 1, 6), w: I(o.b.w, 0, Math.max(0, p.length - 1)) };
+  G.y = Array.isArray(o.y) ? o.y.filter(x => p.some(y => y.id === x)).slice(0, LVMAX) : []; if (o.b && o.b.q) G.b = { q: I(o.b.q, 1, 60), f: I(o.b.f, 1, 6), w: I(o.b.w, 0, Math.max(0, p.length - 1)) };
   if (G.s === 'call' && lvAlive(G).length < 2) G.s = 'lobby'; if ((G.s === 'open' && !G.b) || ((G.s === 'open' || G.s === 'late') && G.by < 0)) G.s = 'lobby'; if (G.s === 'call' && !G.p[G.t].k) G.t = lvNextI(G, G.t); return G;
 }
 const lvMap = m => { const o = {}; for (const k in m || {}) if (/^[a-z0-9]{10}$/.test(k) && typeof m[k] === 'string') o[k] = m[k].slice(0, 120); return o; };
@@ -298,7 +325,7 @@ function lvSnap(N, d, at) {
   const o = N.G, om = o ? N.turn : '', G = d && Date.now() - at < 12 * 36e5 ? lvClean(d.g) : null;
   if (!G || !G.p.length) { N.st = 'none'; N.G = null; return lvRedraw(); }
   const key = lvKey(G), c = lvMap(d.c), r = lvMap(d.r);
-  if (N.key !== key || JSON.stringify([c, r]) !== N.cr) N.chg = Date.now(); N.cr = JSON.stringify([c, r]);
+  const cr = JSON.stringify([c, r, G.y]); if (N.key !== key || cr !== N.cr) N.chg = Date.now(); N.cr = cr;
   if (!o || o.rd !== G.rd || o.s !== G.s) { N.ver = {}; lvPeek = true; } if (N.key !== key) lvPick = null;
   Object.assign(N, { st: 'ok', G, c, r, key }); const me = lvMe(); if (me >= 0) lvStore({ code: N.code, t: Date.now() });
   const my = G.s === 'call' && me === G.t && !lvMissing(N).length; N.turn = my ? key : '';
@@ -320,11 +347,11 @@ async function lvStep(N) {
   if (G.s === 'open' && !lvMissing(N).length && !N.ver.done) {
     const dice = {}, bad = [];
     for (const x of lvAlive(G)) { const [, a = '', salt = ''] = N.r[x.id].split(':'), d = /^[1-6]+$/.test(a) ? [...a].map(Number).slice(0, 6) : []; dice[x.id] = d; if (d.length !== x.k || G.rd + ':' + await lvHash(G, G.rd, x.id, d, salt) !== N.c[x.id]) bad.push(x.id); }
-    if (lvNet === N && N.G === G) { N.ver = { done: true, dice, bad }; if (N.live === G.rd) { N.live = 0; lvPlay('open', lvAlive(G).length); } lvRedraw(); }
+    if (lvNet === N && N.G === G) { N.ver = { done: true, dice, bad }; if (N.live === G.rd) { N.live = 0; lvOpenPlay(G); } else lvWinAt = 1; lvRedraw(); }
   }
 }
 function lvOwn(N) { const s = lvStore().sec; return s && N.G && s.id === N.G.id && s.rd === N.G.rd && Array.isArray(s.d) ? s.d : null; }
-function lvSlow(N) { const G = N.G; if (!G || lvMe() < 0) return []; const m = lvMissing(N), w = Date.now() - N.chg; return m.length ? (w > 40e3 ? m : []) : G.s === 'call' && w > 180e3 ? [G.p[G.t]] : []; }
+function lvSlow(N) { const G = N.G; if (!G || lvMe() < 0) return []; const m = lvMissing(N), w = Date.now() - N.chg; if (!m.length && (G.s === 'open' || G.s === 'late')) return w > 40e3 ? lvUnready(G) : []; return m.length ? (w > 40e3 ? m : []) : G.s === 'call' && w > 180e3 ? [G.p[G.t]] : []; }
 /* 限時：自己的倒數從這支手機真的顯示「輪到我」才開始；別人的手機多等 10 秒以上才代判，避免網路慢的人被冤枉 */
 const LVGRACE = 10e3;
 function lvTimer(N) {
@@ -366,7 +393,7 @@ function lvNetView() {
   ${host ? `${lvOpts(G.o)}<div class="row"><button class="go" data-a="lnstart" ${G.p.length < 2 ? 'disabled' : ''}>${G.p.length < 2 ? '等人加入' : `${G.p.length} 個人，開始`}</button>${out}</div>` : `<p class="lwait">${me >= 0 ? `等 ${lvName(G, 0)} 按開始` : ''}</p><p class="dim">${G.o.k} 顆骰子，${G.o.elim ? '輸了少一顆' : '記輸幾次'}，${G.o.keep ? '1 一直算百搭' : '喊過 1 之後，那一輪 1 不算百搭'}，${G.o.sec ? `限時 ${G.o.sec} 秒` : '不限時'}</p><div class="row">${out}</div>`}${lvRules()}`;
   if (G.s === 'end') return hd + lvEnd(G, host ? '<button class="go" data-a="lnlobby">回房間，再玩一次</button>' + out : `<span class="dim">等 ${lvName(G, 0)} 開下一場</span>${out}`) + join;
   const miss = lvMissing(N), slow = lvSlow(N), sk = slow.length ? `<p class="dim lslow">${slow.some(x => x.id === N.pid) ? '' : `<button class="lite" data-a="lskip" data-v="${slow.map(x => x.id).join()}">${slow.map(x => esc(x.n)).join('、')} 離開了嗎？</button>`}</p>` : '';
-  const nx = (me >= 0 ? `<button class="go" data-a="lnnext">下一輪</button>${host && !G.o.elim ? '<button data-a="lnstop">到這裡結束</button>' : ''}` : '') + out;
+  const nx = lvReadyBox(N, out);
   if (G.s === 'late') return hd + lvLateView(G, nx) + join;
   if (G.s === 'open') {
     if (!N.ver.done) return `${hd}${lvBid(G)}<p class="lwait">${lvName(G, G.by)} 抓！${miss.length ? `等 ${miss.map(x => esc(x.n)).join('、')} 開杯……` : '正在數骰子……'}</p>${sk}<div class="row lfoot">${out}</div>`;
@@ -377,17 +404,23 @@ function lvNetView() {
   return `${hd}${lvBid(G)}${lvSeats(G, me, wait)}${own ? lvMine(G, own) : me >= 0 && G.p[me].k && !wait.includes(me) ? '<p class="lslow">這支手機找不到這一輪的骰子，請離開房間再加入。</p>' : ''}${wait.length ? '' : lvClock(G, N.tk === N.key ? N.tt : 0)}${own && me === G.t && !wait.length ? lvChooser(G, own) : `<p class="lwait">${wait.length ? '大家擲骰中……' : `等 ${lvName(G, G.t)} 喊`}</p>${me >= 0 && !wait.length && lvCan(G, me) ? lvWaitCatch(G, own) : ''}`}${sk}${join}<div class="row lfoot">${out}${own ? lvProbBox() : ''}</div>`;
 }
 
+/* 一輪結束後，每個人按確定才開新的一輪（老師 2027-01-02 的規則）。只等這一輪有玩的人 */
+const lvUnready = G => G.s === 'open' || G.s === 'late' ? lvAlive(G).filter(x => !(G.y || []).includes(x.id)) : [];
+function lvReadyBox(N, out) {
+  const G = N.G, me = G.p[lvMe()], w = lvUnready(G), mine = me && w.includes(me), slow = lvMe() >= 0 && !mine && N.slow ? lvSlow(N).filter(x => x !== me) : [];
+  return `${mine ? `<button class="go" data-a="lnnext">確定${w.length > 1 ? '' : '，下一輪'}</button>` : ''}${w.length > (mine ? 1 : 0) ? `<p class="lready">${mine ? '還有' : '等'} ${w.filter(x => x !== me).map(x => esc(x.n)).join('、')} ${mine ? '沒按' : '按確定'}</p>` : ''}${slow.length ? `<button class="lite" data-a="lskip" data-v="${slow.map(x => x.id).join()}">${slow.map(x => esc(x.n)).join('、')} 離開了嗎？</button>` : ''}${me && lvMe() === 0 && !G.o.elim ? '<button data-a="lnstop">到這裡結束</button>' : ''}${out}`;
+}
 /* 換頁或網址改變時 */
-function liarRoute(sub) { lvDirty = false; lvStop(); if (cur !== 'liar') { lvLeave(); return; } const c = /^[1-9]\d{4}$/.test(sub) ? sub : ''; if (c) { lv = null; lS().kind = 'net'; if (!lvNet || lvNet.code !== c) lvEnter(c); } else lvLeave(); }
+function liarRoute(sub) { lvDirty = false; lvStop(); tnHush(); lvTold = ''; lvSayd = null; if (cur !== 'liar') { lvLeave(); return; } const c = /^[1-9]\d{4}$/.test(sub) ? sub : ''; if (c) { lv = null; lS().kind = 'net'; if (!lvNet || lvNet.code !== c) lvEnter(c); } else lvLeave(); }
 function lvMyTurn(x) { const G = x.G, N = lvNet; return G.s === 'call' && G.rd === N.G.rd && G.p[G.t] && G.p[G.t].id === N.pid && lvAlive(G).every(y => lvHas(x.c, G, y)); }
 const liarActs = {
   lkind(v) { lS().kind = v; }, ln(v) { lS().n = clamp(int(v, 3), 2, 8); }, llv(v) { lS().lv = clamp(int(v, 1), 0, 2); },
   lelim(v) { lvSet('elim', v === '1'); }, ldice(v) { lvSet('k', clamp(int(v, 5), 3, 6)); }, lsec(v) { lvSet('sec', LVSEC.includes(+v) ? +v : 10); }, lkeep(v) { lvSet('keep', v === '1'); },
   lgo() {
-    const s = lS(), ai = s.kind === 'ai', n = ai ? clamp(s.n, 2, 6) : s.n, G = { id: '', rd: 0, s: 'call', o: { k: s.k, elim: s.elim, keep: s.keep, sec: LVSEC.includes(s.sec) ? s.sec : 10 }, p: Array.from({ length: n }, (_, i) => ({ id: 'p' + i, n: ai ? (i ? LVAI[i - 1] : '我') : s.names[i], k: s.k, l: 0, j: 0, c: null, ai: ai && i > 0 })), t: 0, by: -1, b: null, pure: false };
+    const s = lS(), ai = s.kind === 'ai', n = ai ? clamp(s.n, 2, 6) : s.n, a = shuffle(MJPPL.map((_, k) => k).filter(k => k !== mjMeA())), G = { id: 'solo' + Date.now(), rd: 0, s: 'call', o: { k: s.k, elim: s.elim, keep: s.keep, sec: LVSEC.includes(s.sec) ? s.sec : 10 }, p: Array.from({ length: n }, (_, i) => ({ id: 'p' + i, a: i ? a[i - 1] : mjMeA(), n: ai ? (i ? MJPPL[a[i - 1]].n : '我') : s.names[i], k: s.k, l: 0, j: 0, c: null, ai: ai && i > 0 })), t: 0, by: -1, b: null, pure: false };
     lv = { kind: s.kind === 'ai' ? 'ai' : 'pass', G }; lvStart(G, ri(n)); lvDeal(); $('#m').scrollTop = 0;
   },
-  lquit() { lvStop(); lv = null; }, lpeek() { lvPeek = !lvPeek; }, lshow() { lv.hide = false; if (!lv.seen[lv.G.t]) lvShowRoll(lv.G.t); }, lskipan() { lvStop(true); },
+  lquit() { lvStop(); tnHush(); lv = null; }, lpeek() { lvPeek = !lvPeek; }, lshow() { lv.hide = false; if (!lv.seen[lv.G.t]) lvShowRoll(lv.G.t); }, lskipan() { lvStop(true); },
   lface(v) { if (lvPick) lvPick.f = +v; }, lpick(v, b) { lvPick = { q: +v, f: +b.dataset.s }; }, lqty(v) { if (lvPick) lvPick.q += +v; },
   lcall() {
     if (!lvPick) return; const { q, f } = lvPick;
@@ -415,15 +448,16 @@ const liarActs = {
   lsit() { if (lvNick()) { document.activeElement.blur(); lvSit(); } },
   lbye() { const N = lvNet; lvTx(lvDropTx([N.pid]), N.code).catch(() => { /* 離線就直接離開 */ }); const s = lvStore(); delete s.code; try { localStorage.setItem(LVKEY, JSON.stringify(s)); } catch { /* 同上 */ } location.hash = 'liar'; },
   lkick(v) { lvDo(lvDropTx([v])); },
-  lskip(v) { const n = v.split(',').map(id => lvNet.G.p.find(x => x.id === id)).filter(Boolean).map(x => esc(x.n)).join('、'); if (n) dlg(`<div><h2>讓 ${n} 離開這一局？</h2><p>這一輪會作廢，其他人重新擲骰。之後還可以再加入。</p><div class="row"><button class="go" data-a="dclose">再等一下</button><button data-a="lskipok" data-v="${esc(v)}">讓他離開，重擲</button></div></div>`); },
-  lskipok(v) { $('#dlg').close(); const rd = lvNet.G.rd, key = lvNet.key; lvDo(x => { const G = x.G; if (G.rd !== rd || lvKey(G) !== key) return false; const miss = v.split(',').filter(id => { const p = G.p.find(y => y.id === id); return p && !(G.s === 'call' ? lvHas(x.c, G, p) && G.p[G.t] !== p : lvHas(x.r, G, p)); }); return miss.length ? lvDropTx(miss)(x) : false; }); },
+  lskip(v) { const n = v.split(',').map(id => lvNet.G.p.find(x => x.id === id)).filter(Boolean).map(x => esc(x.n)).join('、'); if (n) dlg(`<div><h2>讓 ${n} 離開這一局？</h2><p>${lvUnready(lvNet.G).length && !lvMissing(lvNet).length ? '這一輪的輸贏照算，不再等他按確定。之後還可以再加入。' : '這一輪會作廢，其他人重新擲骰。之後還可以再加入。'}</p><div class="row"><button class="go" data-a="dclose">再等一下</button><button data-a="lskipok" data-v="${esc(v)}">讓他離開</button></div></div>`); },
+  lskipok(v) { $('#dlg').close(); if (!lvMissing(lvNet).length && lvUnready(lvNet.G).length) return lvNetNext(false, v.split(',')); const rd = lvNet.G.rd, key = lvNet.key; lvDo(x => { const G = x.G; if (G.rd !== rd || lvKey(G) !== key) return false; const miss = v.split(',').filter(id => { const p = G.p.find(y => y.id === id); return p && !(G.s === 'call' ? lvHas(x.c, G, p) && G.p[G.t] !== p : lvHas(x.r, G, p)); }); return miss.length ? lvDropTx(miss)(x) : false; }); },
   lnstart() { lvDo(({ G }) => { if (G.s !== 'lobby' || G.p.length < 2 || G.p[0].id !== lvNet.pid) return false; lvStart(G, ri(G.p.length)); }); },
   lnlobby() { lvDo(({ G }) => { if (G.s !== 'end') return false; G.s = 'lobby'; G.rd++; G.b = null; G.p.forEach(x => { x.k = 0; x.j = 0; }); }); },
   lnnext() { lvNetNext(false); }, lnstop() { lvNetNext(true); },
   lshare() { const N = lvNet; dlg(`<div><h2>房號 ${N.code}</h2><div class="lqr big">${N.qr}</div><div class="row"><button data-a="lcopy">複製連結</button><button data-a="dclose">關閉</button></div></div>`); }, lcopy() { copy(location.href); }
 };
 function lvSet(k, v) { if (lvNet) lvDo(({ G }) => { if (G.s !== 'lobby' || G.p[0].id !== lvNet.pid) return false; G.o[k] = v; }); else lS()[k] = v; }
-function lvNetNext(stop) { const N = lvNet, st = N.G.s, r = (st === 'late' || N.ver.done) && { lose: lvLoser(N.G, N.ver.dice, N.ver.bad) }, rd = N.G.rd; if (r) lvDo(({ G }) => { if (G.s !== st || G.rd !== rd) return false; if (stop) { G.p[r.lose].l++; G.s = 'end'; } else lvAfter(G, r.lose); }); }
+/* 按確定：記下來，最後一個人按了就開新的一輪；gone 是確認已經離開的人 */
+function lvNetNext(stop, gone = []) { const N = lvNet, st = N.G.s, r = (st === 'late' || N.ver.done) && { lose: lvLoser(N.G, N.ver.dice, N.ver.bad) }, rd = N.G.rd; if (r) lvDo(({ G }) => { if (G.s !== st || G.rd !== rd) return false; if (stop) { if (!G.p[0] || G.p[0].id !== N.pid) return false; G.p[r.lose].l++; G.s = 'end'; return; } gone = gone.filter(id => lvUnready(G).some(x => x.id === id)); if (!gone.length) { if (!lvUnready(G).some(x => x.id === N.pid)) return false; G.y = [...(G.y || []), N.pid]; } if (lvUnready(G).some(x => !gone.includes(x.id))) { /* 還有別人沒按，離開的人先當作按過 */ G.y.push(...gone); return; } lvAfter(G, r.lose); if (gone.length) lvDrop(G, gone); }); }
 function lvSit() { const N = lvNet, n = lS().nick; lvDo(({ G }) => { if (G.p.some(x => x.id === N.pid)) return false; if (G.p.length >= LVMAX) throw lvNo('房間滿了'); let m = n, i = 2; while (G.p.some(x => x.n === m)) m = n.slice(0, 7) + i++; G.p.push({ id: N.pid, n: m, k: 0, l: 0, j: lvOn(G) ? 1 : 0, c: null }); }); }
 const liarEdits = { lprob: e => { lS().prob = e.checked; }, lhelp: e => { lS().help = e.checked; } };
 document.addEventListener('input', e => { const t = e.target; if (t.id === 'lnick') lS().nick = t.value.trim().slice(0, 8); else if (t.dataset.ln) lS().names[+t.dataset.ln] = t.value.trim().slice(0, 8) || `玩家 ${+t.dataset.ln + 1}`; else return; save(); });

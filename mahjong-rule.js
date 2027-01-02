@@ -209,7 +209,7 @@ function mjOver(G, wins, by, t) {
 }
 /* 下一局：莊家胡或流局就連莊，不然下一位當莊；四個人都當過莊換下一圈 */
 function mjNext(G, deck) {
-  if (G.s !== 'end') return false;
+  if (G.s !== 'end') return false; G.ok = [];
   if (G.res.keep) G.ln++; else { G.ln = 0; G.dl = (G.dl + 1) % 4; if (G.dl === G.st) { G.rw++; if (G.rw >= G.o.rd) { G.rw--; G.s = 'over'; G.q++; G.ev = null; return true; } } }
   mjDeal(G, deck); return true;
 }
@@ -218,7 +218,7 @@ function mjStart(G, dl, deck) { G.dl = G.st = dl; G.rw = 0; G.ln = 0; G.hn = 0; 
 /* ---------- 誰看得到什麼 ---------- */
 function mjPub(G) {
   const live = G.s === 'turn' || G.s === 'claim';
-  return { mj: 1, id: G.id, e: G.e, h: G.h, q: G.q, s: G.s, o: G.o, dl: G.dl, st: G.st, rw: G.rw, ln: G.ln, hn: G.hn, t: G.t, rm: G.w.length, last: G.last, ev: G.ev, res: live ? null : G.res,
+  return { mj: 1, id: G.id, e: G.e, h: G.h, q: G.q, s: G.s, o: G.o, dl: G.dl, st: G.st, rw: G.rw, ln: G.ln, hn: G.hn, t: G.t, rm: G.w.length, last: G.last, ev: G.ev, ok: G.s === 'end' ? G.ok || [] : [], res: live ? null : G.res,
     p: G.p.map((p, i) => ({ id: p.id, n: p.n, k: p.k, a: p.a, ai: p.ai, au: p.au, f: mjStr(p.f), m: p.m.map(m => live && m[0] === 'a' ? 'a0' : m), d: mjStr(p.d), c: p.h.length + (live && i === G.t && G.dr >= 0 ? 1 : 0), s: p.s })) };
 }
 /* 自己的手牌、摸到的牌、可以做的動作 */

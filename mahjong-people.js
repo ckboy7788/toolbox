@@ -1,16 +1,16 @@
 'use strict';
 /* 麻將桌上的小人物：名字、個性、台詞、畫像。全部原創，不要換成真實人物或別的遊戲的角色。
    st 是打牌的個性，給 mjBot 用：call 愛不愛吃碰（0 少、1 一般、2 愛）、def 小心的程度、pair 愛留對子、wild 隨性的程度。
-   台詞和表情只看大家都看得到的事（誰吃碰槓、誰胡、等多久），不看手牌，所以不會洩漏有沒有聽牌。 */
+   台詞（taunt-data.js）和表情只看大家都看得到的事（誰吃碰槓、誰胡、等多久），不看手牌，所以不會洩漏有沒有聽牌。 */
 const MJPPL = [
-  { n: '阿春嬸', d: '菜市場人緣最好，看到就想碰', st: { call: 2, def: .6 }, go: ['來喔，開打囉！', '大家都坐好了嗎？'], call: ['這張我要！', '剛剛好，謝謝啦', '新鮮的最好！'], win: ['今天運氣真好！', '謝謝大家相讓～'], lose: ['唉唷，失算了', '沒關係，再來！'], chat: ['今天天氣不錯', '坐久要起來動一動', '慢慢打，不要急'], wait: ['慢慢想，沒關係', '要不要喝口水？'] },
-  { n: '土豆伯', d: '下了一輩子棋，打牌最小心', st: { call: 1, def: 2.2 }, go: ['年輕人，請多指教', '慢慢來，比較快'], call: ['嗯，這張可以', '老人家不客氣了'], win: ['薑還是老的辣', '呵呵，承讓承讓'], lose: ['老花眼看錯了', '後生可畏啊'], chat: ['急事要緩辦', '打牌像種田，要等', '嗯……有意思'], wait: ['不急，我也常想很久', '好牌要慢慢看'] },
-  { n: '珍珍', d: '手搖飲店員，動作快，愛吃牌', st: { call: 2, def: .9, chi: 1 }, go: ['歡迎光臨～', '今天想喝什麼？'], call: ['收到，馬上來！', '這張幫你收走～', '加一份！'], win: ['完美比例！', '好開心喔！'], lose: ['做錯杯了啦', '嗚，重做一杯'], chat: ['半糖少冰剛剛好', '今天客人好多', '搖一搖更好喝'], wait: ['還在看菜單嗎？', '不急，慢慢選'] },
-  { n: '阿迅', d: '單車少年，只管往前衝', st: { call: 2, def: 0 }, go: ['出發！', '熱身完畢！'], call: ['衝啊！', '超車囉！', '這張我的！'], win: ['抵達終點！', '破紀錄啦！'], lose: ['摔車了……', '下一圈追回來！'], chat: ['風好舒服', '腳踏車要戴安全帽', '保持節奏'], wait: ['紅燈停一下', '我先暖個身'] },
-  { n: '小墨', d: '隨身帶算盤，每張都算過', st: { call: 1, def: 1.3 }, go: ['請多多指教', '機率站在大家這邊'], call: ['計算完畢', '符合預期', '這步合理'], win: ['證明完畢', '答案正確！'], lose: ['需要重新驗算', '這是誤差……'], chat: ['一副牌有 144 張', '我記一下筆記', '有趣的問題'], wait: ['不急，多驗算一次', '想清楚再寫答案'] },
-  { n: '虎弟', d: '戴虎帽的小壯丁，愛湊三張一樣的', st: { call: 1, def: .5, pair: 1 }, go: ['吼！開始囉！', '我準備好了！'], call: ['吼！抓到了！', '這張我要定了！'], win: ['吼吼吼！贏了！', '虎虎生風！'], lose: ['嗚……變小貓了', '下次換我！'], chat: ['肚子有點餓', '等一下吃什麼？', '我有在認真喔'], wait: ['我先伸個懶腰', '慢慢來，吼'] },
-  { n: '喵老闆', d: '夜市攤主，想到什麼打什麼', st: { call: 1, def: .4, wild: 7 }, go: ['開張囉，喵！', '隨便坐，喵'], call: ['這張香，喵！', '我收下了，喵'], win: ['今日完售，喵！', '好吃好吃，喵！'], lose: ['烤焦了，喵……', '喵嗚……'], chat: ['剛剛有魚的味道', '打個呵欠，喵', '今晚人真多'], wait: ['我先瞇一下，喵', '現做的要等，喵'] },
-  { n: '月兔', d: '太空兔子，喜歡安靜自己湊', st: { call: 0, def: 1.1 }, go: ['三、二、一，發射！', '月球報到！'], call: ['訊號收到', '對接成功！'], win: ['登陸成功！', '這是一大步！'], lose: ['偏離軌道了', '返航重來'], chat: ['這裡重力比較大', '地球好漂亮', '氧氣充足'], wait: ['等待訊號中……', '太空時間比較慢'] }
+  { n: '阿春嬸', d: '菜市場人緣最好，看到就想碰', st: { call: 2, def: .6 } },
+  { n: '土豆伯', d: '下了一輩子棋，打牌最小心', st: { call: 1, def: 2.2 } },
+  { n: '珍珍', d: '手搖飲店員，動作快，愛吃牌', st: { call: 2, def: .9, chi: 1 } },
+  { n: '阿迅', d: '單車少年，只管往前衝', st: { call: 2, def: 0 } },
+  { n: '小墨', d: '隨身帶算盤，每張都算過', st: { call: 1, def: 1.3 } },
+  { n: '虎弟', d: '戴虎帽的小壯丁，愛湊三張一樣的', st: { call: 1, def: .5, pair: 1 } },
+  { n: '喵老闆', d: '夜市攤主，想到什麼打什麼', st: { call: 1, def: .4, wild: 7 } },
+  { n: '月兔', d: '太空兔子，喜歡安靜自己湊', st: { call: 0, def: 1.1 } }
 ];
 /* 每個人分三層：背後、臉、前面的帽子頭髮 */
 const MJART = [
@@ -23,10 +23,12 @@ const MJART = [
   { b: '<path d="M14 80c2-16 12-20 26-20s24 4 26 20z" fill="#fff"/><path d="M26 62h28v18H26z" fill="#2f5d8c"/><path d="M16 34 17 14l15 9M64 34l-1-20-15 9" fill="#9a9fa8"/>', s: '#b4b9c2', f: '<path d="M22 25c-6-16 8-20 18-20s24 4 18 20z" fill="#fff" stroke="#c9ccd2" stroke-width="1.500"/><path d="M22 22h36v6H22z" fill="#d9534f"/><path d="M8 46l12 2M8 54l12-1M72 46l-12 2M72 54l-12-1" stroke="#6b707a" stroke-width="1.800" stroke-linecap="round"/><path d="M37 47h6l-3 4z" fill="#e58a96"/>' },
   { b: '<path d="M12 80c2-16 12-20 28-20s26 4 28 20z" fill="#eef1f6"/><path d="M30 66h20v9H30z" fill="#6aa6d8"/><circle cx="54" cy="71" r="2.500" fill="#e2557b"/><path d="M30 24C20 6 24-2 29 0s9 10 9 20M50 24C60 6 56-2 51 0s-9 10-9 20" fill="#fff" stroke="#d6a9b8" stroke-width="2"/>', s: '#fff6f4', f: '<circle cx="40" cy="42" r="29" fill="#bfe3ff26" stroke="#dfe6ef" stroke-width="5"/><path d="M19 31q5-11 14-14" stroke="#fff" stroke-width="3.500" fill="none" stroke-linecap="round"/><path d="M38 47h4l-2 3z" fill="#e58a96"/>' }
 ];
-/* 表情：n 平常、h 開心、s 失手、t 思考、z 等很久、o 驚訝 */
+/* 表情：n 平常、h 開心、s 失手、t 思考、z 等很久、o 驚訝；贏牌動畫用 l 大笑、w 眨眼吐舌頭、c 大哭 */
 function mjFace(a, mood = 'n', c = '') {
   const p = MJART[a] || MJART[0], K = '#2a1a10', y = p.my || 54, L = (d, w = 3) => `<path d="${d}" fill="none" stroke="${K}" stroke-width="${w}" stroke-linecap="round"/>`, dot = `<g fill="${K}"><circle cx="30" cy="42" r="3.400"/><circle cx="50" cy="42" r="3.400"/></g><g fill="#fff"><circle cx="31.200" cy="40.800" r="1.100"/><circle cx="51.200" cy="40.800" r="1.100"/></g>`;
-  const M = { n: dot + L(`M35 ${y}q5 4 10 0`, 2.5), h: L('M25 43q5-7 10 0M45 43q5-7 10 0') + `<path d="M32 ${y - 1}h16q-1 9-8 9t-8-9z" fill="#a8322c"/>`, s: L('M26 39l8 3-8 3M54 39l-8 3 8 3') + L(`M34 ${y + 3}q6-6 12 0`, 2.500) + '<path d="M62 33q-5 7 0 9 5-2 0-9z" fill="#7cc4f2"/>', t: `<g fill="${K}"><circle cx="32" cy="40" r="3.200"/><circle cx="52" cy="40" r="3.200"/></g>` + L(`M37 ${y + 1}h7`, 2.500), z: L('M25 42h10M45 42h10') + `<ellipse cx="40" cy="${y + 1}" rx="3.500" ry="4" fill="#a8322c"/>`, o: `<g fill="#fff" stroke="${K}" stroke-width="1.500"><circle cx="30" cy="41" r="5.500"/><circle cx="50" cy="41" r="5.500"/></g><g fill="${K}"><circle cx="30" cy="41" r="2.300"/><circle cx="50" cy="41" r="2.300"/></g><ellipse cx="40" cy="${y + 2}" rx="4" ry="5" fill="#a8322c"/>` };
+  const M = { n: dot + L(`M35 ${y}q5 4 10 0`, 2.5), h: L('M25 43q5-7 10 0M45 43q5-7 10 0') + `<path d="M32 ${y - 1}h16q-1 9-8 9t-8-9z" fill="#a8322c"/>`, s: L('M26 39l8 3-8 3M54 39l-8 3 8 3') + L(`M34 ${y + 3}q6-6 12 0`, 2.500) + '<path d="M62 33q-5 7 0 9 5-2 0-9z" fill="#7cc4f2"/>', t: `<g fill="${K}"><circle cx="32" cy="40" r="3.200"/><circle cx="52" cy="40" r="3.200"/></g>` + L(`M37 ${y + 1}h7`, 2.500), z: L('M25 42h10M45 42h10') + `<ellipse cx="40" cy="${y + 1}" rx="3.500" ry="4" fill="#a8322c"/>`, o: `<g fill="#fff" stroke="${K}" stroke-width="1.500"><circle cx="30" cy="41" r="5.500"/><circle cx="50" cy="41" r="5.500"/></g><g fill="${K}"><circle cx="30" cy="41" r="2.300"/><circle cx="50" cy="41" r="2.300"/></g><ellipse cx="40" cy="${y + 2}" rx="4" ry="5" fill="#a8322c"/>`,
+    l: L('M23 37l11 4.500-11 4.500M57 37l-11 4.500 11 4.500', 3.400) + `<path d="M27 ${y - 3}h26q0 15-13 15t-13-15z" fill="#8f1f1a" stroke="${K}" stroke-width="2"/><path d="M29 ${y - 3}h22v3.500H29z" fill="#fff"/><path d="M32 ${y + 8}q8-7 16 0-7 6-16 0z" fill="#ff8d96"/>`, w: L('M24 42q5-6 11 0', 3.400) + `<circle cx="50" cy="41" r="4.200" fill="${K}"/><circle cx="51.500" cy="39.500" r="1.400" fill="#fff"/><path d="M44 33q6-5 12-1" fill="none" stroke="${K}" stroke-width="2.800" stroke-linecap="round"/>` + `<path d="M31 ${y - 1}q9 6 18 0" fill="none" stroke="${K}" stroke-width="2.800" stroke-linecap="round"/><path d="M37 ${y + 2}v6q0 5 5 5t5-5v-7q-5 2-10 1z" fill="#ff7d8a" stroke="${K}" stroke-width="1.800"/><path d="M42 ${y + 4}v5" stroke="#c94a58" stroke-width="1.500"/>`,
+    c: `<path d="M25 44q-4 14-3 22h7q1-12 2-22zM49 44q1 10 2 22h7q1-8-3-22z" fill="#7cc4f2"/>` + L('M25 43q5 4 10 0M45 43q5 4 10 0M25 36l9-3M55 36l-9-3') + `<path d="M31 ${y + 7}q9-13 18 0-3 2-4.500 0-2 2-4.500 0-2.500 2-4.500 0-2 2-4.500 0z" fill="#8f1f1a" stroke="${K}" stroke-width="2"/>` };
   return `<svg class="mav ${c}" viewBox="-3 -5 86 86" role="img" aria-label="${MJPPL[a] ? MJPPL[a].n : ''}"><g>${p.b}<circle cx="40" cy="39" r="25" fill="${p.s}"/><g fill="#f39a8c70"><circle cx="23" cy="50" r="4"/><circle cx="57" cy="50" r="4"/></g>${p.e && p.my ? p.e : ''}${M[mood] || M.n}${p.e && !p.my ? p.e : ''}${p.f}</g></svg>`;
 }
 /* 讓四家的人物都有效而且不重複；keep 是優先保留的座位 */
@@ -35,13 +37,19 @@ function mjCast(G, keep = -1) {
   for (const j of L) { const p = G.p[j]; if (!ok(p)) p.a = -1; else used.add(p.a); }
   for (const j of L) { const p = G.p[j]; if (p.a < 0) { const free = MJPPL.map((x, k) => k).filter(k => !used.has(k)); p.a = free[(j * 3 + G.id.length) % free.length]; used.add(p.a); } if (p.ai) p.n = MJPPL[p.a].n; } return G;
 }
-/* 這一步誰會說什麼。只用公開的資訊；用局號和步數決定，所以每支手機看到的一樣 */
+/* 這一步誰會嗆什麼（台詞在 taunt-data.js）。只用公開的資訊；用局號和張數決定，所以每支手機看到的一樣。id 相同就是同一句，不重複說 */
 function mjLine(P) {
-  let h = 7; for (const c of [P.id, P.hn, P.q].join()) h = (h * 31 + c.charCodeAt(0)) % 100003; const pick = (j, k) => { const L = (MJPPL[P.p[j].a] || MJPPL[0])[k]; return { j, t: L[h % L.length] }; };
-  if (P.s === 'end') { const r = P.res; if (!r.w.length) return null; return h % 3 === 0 && r.by >= 0 ? pick(r.by, 'lose') : pick(r.w[0].i, 'win'); }
-  if (P.ev && P.ev[1] >= 0 && P.s === 'turn' && P.ev[0] !== '花') return h % 3 ? pick(P.ev[1], 'call') : null;
-  if (!P.p.some(p => p.d || p.m.length) && P.s === 'turn') return pick(h % 4, 'go');
-  return h % 13 === 0 ? pick((h >> 4) % 4, 'chat') : null;
+  const n = P.p.reduce((s, p) => s + p.d.length, 0), pick = (j, k, id, h) => ({ j, k, n: h, id: [P.id, P.hn, id].join(), a: P.p[j].a });
+  if (P.s === 'end' || P.s === 'over') return null;
+  if (P.ev && P.ev[1] >= 0 && P.s === 'turn' && P.ev[0] !== '花') return { ...pick(P.ev[1], 'call', 'c' + P.q, tnHash(P.id + P.hn + P.q)), up: 1 };
+  if (!n && !P.p.some(p => p.m.length)) return P.s === 'turn' ? pick(tnHash(P.id + P.hn) % 4, 'go', 'go', P.hn) : null;
+  /* 剛打出牌的人：等人吃碰時看 last，沒有人要就是現在這一家的上家 */
+  const j = P.s === 'claim' ? (P.last && !P.last[2] ? P.last[1] : -1) : (P.t + 3) % 4; if (j < 0 || !P.p[j].d.length) return null; const id = [n, j].join(), h = tnHash([P.id, P.hn, id].join()); return h % 9 < 5 ? pick(j, 'out', id, h >> 4) : null;
+}
+/* 胡牌動畫要用的資料；流局沒有 */
+function mjShow(P, at, nm) {
+  const r = P.res; if (P.s !== 'end' || !r || !r.w.length) return null; const w = r.w[0], k = [P.id, P.hn].join(), L = r.by >= 0 ? [r.by] : [0, 1, 2, 3].filter(j => j !== w.i);
+  return { key: 'mj' + k, at, w: [P.p[w.i].a, nm(w.i)], l: L.map(j => [P.p[j].a, nm(j)]), h: r.w.length > 1 ? (r.w.length > 2 ? '三家都胡！' : '兩家都胡！') : r.by < 0 ? '自摸！' : '胡啦！', k: 'win', n: tnHash(k) };
 }
 function mjMood(P, j, long) {
   if (P.s === 'end' && P.res) return P.res.w.some(w => w.i === j) ? 'h' : P.res.by === j ? 's' : P.res.w.length ? 'o' : 'n';
