@@ -13,4 +13,4 @@ liar.js、liar.css；連線程式 liar-net.js 由專案檔案的 class-tools/src
 
 ## 校園切切魚
 
-fish-data.js（魚種、關卡、跳法）、fish-art.js（圖，全部用程式畫）、fish.js（遊戲）、fish.css。圖、音樂、程式都是自己做的。
+fish-data.js（魚種、關卡）、fish-art.js（圖，全部用程式畫）、fish.js（遊戲）、fish.css。圖、音樂、程式都是自己做的。

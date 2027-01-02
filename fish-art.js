@@ -90,15 +90,23 @@ function fishBody(c, i, o = {}) {
     case 'boss2': fp(c, `M${a * .46} ${b * .74}l-7-5-5 7 7 4zM${a * .46} ${b * .74}l9 2-4 8-7-4z`, '#c92a2a', 2.4); fp(c, `M${a * .1} ${-b * .96}Q${a * .4} ${-b * 1.35} ${a * .74} ${-b * .66}Q${a * .4} ${-b * .9} ${a * .1} ${-b * .96}`, '#444b5c', 2.6); if (o.item !== false) it(-a * .2, b * .5, .2, .6); fp(c, `M${ex - 12} ${ey - 12}h24v20h-24zM${ex - 12} ${ey - 3}h-14`, null, 2.6); break;
   }
 }
-/* 切開的魚：cut 是切口位置（魚身座標），k 是 0 到 1 的分開程度 */
-function fishHalves(c, i, cut, put) {
-  const [a, b] = FK[i].s, h = b * Math.sqrt(Math.max(.15, 1 - (cut / a) ** 2)) * .97;
-  for (const s of [-1, 1]) {
-    c.save(); put(s);
-    c.save(); c.beginPath(); c.rect(s < 0 ? -200 : cut, -120, s < 0 ? 200 + cut : 200, 240); c.clip(); fishBody(c, i, { mood: 'hit', item: false }); c.restore();
-    const w = 9; fel(c, cut, 0, w, h, '#ffe9df', 3); fel(c, cut, 0, w * .72, h * .82, '#ff9d8a'); c.strokeStyle = '#ffd3c8'; c.lineWidth = 2; for (const r of [.58, .34]) { c.beginPath(); c.ellipse(cut, 0, w * r, h * r, 0, 0, 7); c.stroke(); } fel(c, cut, -2, 2.6, 4, '#fff6ef');
-    c.restore();
-  }
+/* 切塊：整條魚先畫成一張小圖，每一塊只剪出自己的多邊形，塊數多也不會慢。
+   點的 c 表示「這一點到下一點」是切面。 */
+const fHull = i => { const [a, b] = FK[i].s, t = -a * .72 - 31; return [[t, -31], [-a * .25, -b * 1.55], [a * .3, -b * 1.55], [a * .86, -b * .85], [a + 3, 0], [a * .86, b * .78], [a * .3, b + 4], [-a * .2, b + 11], [t, 29]].map(([x, y]) => ({ x, y, c: false })); };
+const fSpr = {};
+function fSprite(i) { if (!fSpr[i]) { const k = document.createElement('canvas'); k.width = 480; k.height = 400; const c = k.getContext('2d'); c.scale(2, 2); c.translate(130, 105); fishBody(c, i, { mood: 'hit', item: false }); fSpr[i] = k; } return fSpr[i]; }
+/* 用過 (px,py)、方向 (dx,dy) 的直線把多邊形分成兩塊；沒切到就回傳 null */
+function fSplit(P, px, py, dx, dy) {
+  const A = [], B = [], sd = p => (p.x - px) * dy - (p.y - py) * dx, n = P.length;
+  for (let i = 0; i < n; i++) { const p = P[i], q = P[(i + 1) % n], s = sd(p), e = sd(q); (s >= 0 ? A : B).push({ ...p }); if (s >= 0 !== e >= 0) { const t = s / (s - e), m = { x: p.x + (q.x - p.x) * t, y: p.y + (q.y - p.y) * t }; if (s >= 0) { A.push({ ...m, c: true }); B.push({ ...m, c: p.c }); } else { B.push({ ...m, c: true }); A.push({ ...m, c: p.c }); } } }
+  return A.length > 2 && B.length > 2 ? [A, B] : null;
+}
+function fArea(P) { let s = 0, x = 0, y = 0; for (let i = 0; i < P.length; i++) { const p = P[i], q = P[(i + 1) % P.length], k = p.x * q.y - q.x * p.y; s += k; x += (p.x + q.x) * k; y += (p.y + q.y) * k; } return { a: Math.abs(s / 2), x: s ? x / 3 / s : P[0].x, y: s ? y / 3 / s : P[0].y }; }
+function fishPiece(c, q) {
+  c.save(); c.translate(q.x, q.y); c.rotate(q.r); c.scale(q.fl * q.z, q.z); c.translate(-q.cx, -q.cy);
+  c.beginPath(); q.P.forEach((p, i) => i ? c.lineTo(p.x, p.y) : c.moveTo(p.x, p.y)); c.closePath(); c.clip(); c.drawImage(fSprite(q.k), -130, -105, 240, 200);
+  c.clip(FB[q.k]); c.lineCap = 'butt'; c.beginPath(); q.P.forEach((p, i) => { if (p.c) { const n = q.P[(i + 1) % q.P.length]; c.moveTo(p.x, p.y); c.lineTo(n.x, n.y); } });
+  c.strokeStyle = '#ff9d8a'; c.lineWidth = 15; c.stroke(); c.strokeStyle = '#ffe9df'; c.lineWidth = 8; c.stroke(); c.strokeStyle = FINK; c.lineWidth = 3.6; c.stroke(); c.restore();
 }
 /* 切具：原點是刀口，往上畫，高約 150 */
 function fishTool(c, n, t = 0) {
@@ -145,12 +153,13 @@ function fishTeacher(c, n, mood, hx, hy, t) {
   if (P.g) { for (const dx of [-20, 16]) { c.beginPath(); c.roundRect(x + dx - 14, y - 9, 28, 23, P.h === 'old' ? 11 : 7); c.fillStyle = '#ffffff30'; c.fill(); c.strokeStyle = P.h === 'old' ? '#8a5a20' : '#333'; c.lineWidth = 3; c.stroke(); } L(`M${x - 6} ${y - 1}h8`, 3, '#333'); }
   c.globalAlpha = .4; fel(c, x - 32, y + 20, 8, 5, '#ff6f6f'); fel(c, x + 30, y + 20, 8, 5, '#ff6f6f'); c.globalAlpha = 1;
   if (mood === 'happy') fp(c, `M${x - 14} ${y + 22}h26q-3 16-13 16t-13-16z`, '#9b2c3c'); else if (mood === 'shock') fel(c, x - 1, y + 30, 7, 10, '#9b2c3c', 3); else if (mood === 'sad') L(`M${x - 10} ${y + 32}q9-9 18 0`, 3.6, FINK); else L(mood === 'aim' ? `M${x - 9} ${y + 28}h15` : `M${x - 11} ${y + 25}q10 10 20 0`, 3.6, FINK);
-  /* 右手拿切具 */
-  return () => { const sx = x - 44, sy = -128, mx = (sx + hx) / 2 - 2, my = Math.max(sy, hy) + 30, d = `M${sx} ${sy}Q${mx + 22} ${my} ${hx + 10} ${hy + 4}`; L(d, 31, FINK); L(d, 25, P.c); fel(c, hx + 3, hy, 17, 15, P.s, 3); L(`M${hx - 10} ${hy - 5}h13M${hx - 11} ${hy + 3}h13`, 2.4, FINK); };
+  /* 右手：手臂可以伸得很長。先畫手臂，回傳畫手掌的函式（手掌要蓋在切具上） */
+  const sx = x - 44, sy = -128, mx = (sx + hx) / 2 + 12, my = (sy + hy) / 2 + 46, d = `M${sx} ${sy}Q${mx} ${my} ${hx} ${hy}`; L(d, 31, FINK); L(d, 25, P.c);
+  return () => { fel(c, hx, hy, 17, 15, P.s, 3); L(`M${hx - 12} ${hy - 5}h13M${hx - 13} ${hy + 3}h13`, 2.4, FINK); };
 }
 /* 背景：教室，天色依關卡改變。v＝看得到的範圍 {x0,x1,y0,y1} */
 function fishRoom(c, v, L, title) {
-  const W = [['#ffd9a8', '#ffb38a', '#fff0d2'], ['#9fdcff', '#d8f3ff', '#fff3d9'], ['#6fc7ff', '#c8eeff', '#fff5dc'], ['#8fd0f5', '#ffe9b8', '#fff0cf'], ['#ff9a62', '#ffd28a', '#ffe0ba'], ['#1b2350', '#46508f', '#cfc9dd']][L.w], w = v.x1 - v.x0, top = Math.min(v.y0, -470);
+  const W = [['#ffd9a8', '#ffb38a', '#fff0d2'], ['#9fdcff', '#d8f3ff', '#fff3d9'], ['#6fc7ff', '#c8eeff', '#fff5dc'], ['#8fd0f5', '#ffe9b8', '#fff0cf'], ['#ff9a62', '#ffd28a', '#ffe0ba'], ['#1b2350', '#46508f', '#cfc9dd']][L.w], w = v.x1 - v.x0;
   c.fillStyle = W[2]; c.fillRect(v.x0, v.y0, w, v.y1 - v.y0);
   c.fillStyle = '#7fb69a'; c.fillRect(v.x0, -150, w, 160); c.fillStyle = '#5f9a7d'; c.fillRect(v.x0, -156, w, 9);
   c.strokeStyle = '#0000000d'; c.lineWidth = 3; for (let x = Math.ceil(v.x0 / 60) * 60; x < v.x1; x += 60) { c.beginPath(); c.moveTo(x, -146); c.lineTo(x, 0); c.stroke(); }
@@ -159,16 +168,19 @@ function fishRoom(c, v, L, title) {
     if (L.w === 5) { for (let i = 0; i < 16; i++) fel(c, x + (i * 47) % a, y + (i * 31) % (b * .7), 1.6, 1.6, '#fff'); fel(c, x + a * .7, y + b * .28, 17, 17, '#ffefb0'); fel(c, x + a * .7 - 8, y + b * .25, 15, 15, '#2b3566'); } else { fel(c, x + a * .74, y + b * [.72, .3, .22, .34, .68][L.w], 20, 20, L.w === 4 ? '#ff6b4a' : '#fff3b0'); for (const [p, q] of [[.28, .3], [.62, .5]]) { fel(c, x + a * p, y + b * q, 24, 10, '#ffffffcc'); fel(c, x + a * p + 12, y + b * q - 8, 14, 10, '#ffffffcc'); } }
     fel(c, x + a * .2, y + b + 4, a * .5, 26, L.w === 5 ? '#1c3a33' : '#6fb56a'); fel(c, x + a * .85, y + b + 6, a * .4, 34, L.w === 5 ? '#17302b' : '#4f9a5b'); c.restore();
     c.strokeStyle = '#8b5529'; c.lineWidth = 9; c.strokeRect(x, y, a, b); c.lineWidth = 6; c.beginPath(); c.moveTo(x + a / 2, y); c.lineTo(x + a / 2, y + b); c.moveTo(x, y + b * .45); c.lineTo(x + a, y + b * .45); c.stroke(); };
-  if (v.x0 < -360) win(-560, -392, 190, 215); if (v.x1 > 400) win(390, -392, 190, 215); if (v.x1 > 660) { win(650, -392, 190, 215); win(-820, -392, 190, 215); }
+  const wide = v.x1 > 560, half = v.x1, bx = wide ? -330 : -half + 8, bw = wide ? 660 : half * 2 - 190, gx = wide ? 350 : half - 170, gw = wide ? 212 : 158;
+  if (wide) win(-560, -392, 190, 215); if (v.x1 > 790) { win(590, -392, 190, 215); win(-800, -392, 190, 215); }
+  /* 標語 */
+  { const y = -398, h = wide ? 128 : 104, z = wide ? 43 : 33; frr(c, gx, y, gw, h, 8, '#fffaf0', 3); frr(c, gx + 6, y + 6, gw - 12, h - 12, 5, null, 0); c.strokeStyle = '#2f7d5b'; c.lineWidth = 2.5; c.stroke(); ftx(c, 'Discover', gx + gw / 2, y + h * .34, z, '#1f5f45', 0, '', 'italic 700'); ftx(c, 'yourself', gx + gw / 2, y + h * .68, z, '#c9571f', 0, '', 'italic 700'); fel(c, gx + 13, y + 13, 3.5, 3.5, '#d79a1e', 1.5); fel(c, gx + gw - 13, y + 13, 3.5, 3.5, '#d79a1e', 1.5); }
   /* 黑板 */
-  const bx = -330, bw = 660; frr(c, bx, -412, bw, 236, 6, '#8b5529', 3); frr(c, bx + 11, -401, bw - 22, 214, 3, '#23543f', 0); c.fillStyle = '#ffffff0b'; c.beginPath(); c.ellipse(-120, -320, 190, 50, -.2, 0, 7); c.fill();
-  c.textAlign = 'left'; c.textBaseline = 'middle'; c.fillStyle = '#f8f5e9'; c.font = '700 44px "LXGW WenKai TC","BiauKai","DFKai-SB",serif'; c.fillText(title, -236 - (v.x0 > -300 ? 0 : 60), -358); c.font = '400 25px "LXGW WenKai TC","BiauKai",serif'; c.fillStyle = '#ffe27a'; c.fillText(L.t, -234 - (v.x0 > -300 ? 0 : 60), -316);
-  c.strokeStyle = '#98d7f6'; c.lineWidth = 3; c.beginPath(); c.arc(246, -258, 34, 0, 7); c.moveTo(246, -292); c.lineTo(246, -224); c.moveTo(212, -258); c.lineTo(280, -258); c.stroke();
-  frr(c, -330, -180, 660, 11, 3, '#b87c45', 2.5); frr(c, -286, -190, 34, 10, 2, '#fff', 2); frr(c, -246, -188, 24, 8, 3, '#ffa6b5', 2); frr(c, 262, -194, 46, 14, 3, '#3d4657', 2);
+  frr(c, bx, -412, bw, 236, 6, '#8b5529', 3); frr(c, bx + 11, -401, bw - 22, 214, 3, '#23543f', 0); c.fillStyle = '#ffffff0b'; c.beginPath(); c.ellipse(bx + 210, -320, 190, 50, -.2, 0, 7); c.fill();
+  c.textAlign = 'left'; c.textBaseline = 'middle'; c.fillStyle = '#f8f5e9'; c.font = '700 44px "LXGW WenKai TC","BiauKai","DFKai-SB",serif'; c.fillText(title, bx + 36, -358); c.font = '400 25px "LXGW WenKai TC","BiauKai",serif'; c.fillStyle = '#ffe27a'; c.fillText(L.t, bx + 38, -316);
+  c.strokeStyle = '#98d7f6'; c.lineWidth = 3; if (wide) { c.beginPath(); c.arc(246, -330, 34, 0, 7); c.moveTo(246, -364); c.lineTo(246, -296); c.moveTo(212, -330); c.lineTo(280, -330); c.stroke(); }
+  frr(c, bx, -180, bw, 11, 3, '#b87c45', 2.5); frr(c, bx + 44, -190, 34, 10, 2, '#fff', 2); frr(c, bx + 84, -188, 24, 8, 3, '#ffa6b5', 2); if (wide) frr(c, 262, -194, 46, 14, 3, '#3d4657', 2);
   /* 高的畫面：上面掛彩旗和時鐘 */
-  if (v.y0 < -560) { const y = Math.max(v.y0 + 150, -690); fel(c, 0, y + 30, 50, 50, '#8b5529', 3); fel(c, 0, y + 30, 41, 41, '#fff', 2); const [h, m] = L.t.split(':').map(Number); c.lineWidth = 6; c.strokeStyle = FINK; for (const [a, l, z] of [[(h % 12 + m / 60) / 12, 20, 6], [m / 60, 31, 4]]) { c.lineWidth = z; c.beginPath(); c.moveTo(0, y + 30); c.lineTo(Math.sin(a * 6.283) * l, y + 30 - Math.cos(a * 6.283) * l); c.stroke(); }
+  if (v.y0 < -560) { const y = Math.max(v.y0 + 190, -690); if (v.y0 < -700) { fel(c, 0, y + 30, 50, 50, '#8b5529', 3); fel(c, 0, y + 30, 41, 41, '#fff', 2); const [h, m] = L.t.split(':').map(Number); c.lineWidth = 6; c.strokeStyle = FINK; for (const [a, l, z] of [[(h % 12 + m / 60) / 12, 20, 6], [m / 60, 31, 4]]) { c.lineWidth = z; c.beginPath(); c.moveTo(0, y + 30); c.lineTo(Math.sin(a * 6.283) * l, y + 30 - Math.cos(a * 6.283) * l); c.stroke(); } }
     c.lineWidth = 3; c.beginPath(); c.moveTo(v.x0, -500); c.quadraticCurveTo(0, -430, v.x1, -500); c.stroke(); for (let i = 0; i < 9; i++) { const p = (i + .5) / 9, x = v.x0 + w * p, yy = -500 + 70 * 2 * p * (1 - p); fp(c, `M${x - 20} ${yy}h40l-20 34z`, ['#ffa6b5', '#ffe27a', '#98d7f6', '#b4e8a6'][i % 4], 2.5); } }
-  void top;
+  c.lineWidth = 3;
   /* 桌子 */
   const g = c.createLinearGradient(0, -34, 0, 52); g.addColorStop(0, '#d8a066'); g.addColorStop(1, '#e9b87c'); c.fillStyle = g; c.fillRect(v.x0, -34, w, 86); c.strokeStyle = '#b87c4555'; c.lineWidth = 2; for (let y = -22; y < 50; y += 15) { c.beginPath(); c.moveTo(v.x0, y); c.bezierCurveTo(v.x0 + w * .3, y + 5, v.x0 + w * .6, y - 5, v.x1, y + 2); c.stroke(); }
   c.fillStyle = FINK; c.fillRect(v.x0, -36, w, 3); c.fillStyle = '#a86a35'; c.fillRect(v.x0, 52, w, 20); c.fillStyle = FINK; c.fillRect(v.x0, 51, w, 3);

@@ -18,6 +18,7 @@
 .fbook{display:grid;grid-template-columns:repeat(auto-fill,minmax(300px,1fr));gap:8px;text-align:left}@media(max-width:380px){.fbook{grid-template-columns:minmax(0,1fr)}}.fbook div{display:grid;grid-template-columns:104px minmax(0,1fr);gap:10px;align-items:center;border:1.5px dashed var(--line);border-radius:12px;padding:6px 8px}#fpan .fbook p{font-size:15px;line-height:1.4}.fbook .no{opacity:.6}
 @media(hover:none){.pc2{display:none}}
 @media(max-width:420px){#fhud{gap:6px;padding-inline:8px}#fhp,#fcb{padding:0 9px;font-size:15px}#fhp i{font-size:21px}#fbar b{font-size:12.500px}}
+#fbar.calm i{background:#c94a3a}.fbt .calm{background:#7a2f2a;border-color:#ff8a78}
 /* 直拿：選單放下面，讓上面看得到老師切魚 */
 @media(orientation:portrait){#fpan.on:not(.box){align-items:end}#fpan:not(.box)>div{padding:12px 16px;gap:10px}}
 /* 橫拿的手機很矮：首頁分左右兩欄 */
